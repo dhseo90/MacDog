@@ -33,10 +33,11 @@ Node.js/npm이 없는 환경에서는 Node.js/npm 설치가 필요합니다. 전
 | `MACDOG_APP_VERSION=<version> script/install.sh --dry-run` | 개발용 설치 전 변경 대상 출력 | 파일/LaunchAgent를 바꾸지 않습니다. 사용자 drag-and-drop 설치 검수를 대체하지 않습니다. |
 | `MACDOG_APP_VERSION=<version> script/install.sh` | 개발용 앱, CLI symlink, user LaunchAgent 설치 | 사용자 홈 아래 파일과 LaunchAgent를 변경하고 앱을 실행합니다. 사용자 drag-and-drop 설치 검수를 대체하지 않습니다. |
 | `MACDOG_APP_VERSION=<version> script/install.sh --with-widget` | 개발용 optional WidgetKit 포함 설치 | 기본 설치는 WidgetKit을 제외합니다. 이 옵션을 줄 때만 `.appex`와 shared cache mirror를 포함합니다. 사용자 drag-and-drop 설치 검수를 대체하지 않습니다. |
+| `MACDOG_APP_VERSION=<version> script/install.sh --with-agy` | 개발용 optional Antigravity CLI(`agy`) 함께 설치 | 기본 설치는 외부 `agy`를 자동 설치하지 않습니다. 이 옵션을 줄 때만 공식 설치 스크립트로 `~/.local/bin/agy`를 설치합니다. 사용자 drag-and-drop 설치 검수를 대체하지 않습니다. |
 | `MACDOG_APP_VERSION=<version> script/install.sh --with-helper` | 개발용 앱 설치와 optional 권한 도우미 설치 | user component와 `/Library/PrivilegedHelperTools`, `/Library/LaunchDaemons`를 변경합니다. 터미널 `sudo` 또는 명시 허용이 필요합니다. 사용자 drag-and-drop 설치 검수를 대체하지 않습니다. |
 | `MACDOG_APP_VERSION=<version> script/install.sh --helper-only` | helper만 설치 | 실행 중인 앱과 user LaunchAgent는 건드리지 않고 `/Library` helper만 변경합니다. |
 | `script/uninstall.sh --dry-run` | 삭제 전 변경 대상 출력 | 파일/LaunchAgent를 바꾸지 않습니다. |
-| `script/uninstall.sh` | user component 삭제 | `~/Applications`와 `/Applications`의 앱, CLI symlink, user LaunchAgent, Codex/Claude/Grok snapshot cache와 lock, widget mirror를 제거합니다. `usage-weekly-history.json`, `usage-five-hour-history.json`, `usage-reset-window-history.json`, Claude/Grok 그래프 history는 보존합니다. cache logs는 남을 수 있습니다. Claude statusLine 설정은 읽거나 수정하지 않으므로 수동 연결했다면 기존 command를 직접 복구해야 합니다. helper는 유지합니다. |
+| `script/uninstall.sh` | user component 삭제 | `~/Applications`와 `/Applications`의 앱, CLI symlink, user LaunchAgent, Codex/Claude/Grok/Antigravity snapshot cache와 lock, widget mirror를 제거합니다. `usage-weekly-history.json`, `usage-five-hour-history.json`, `usage-reset-window-history.json`, Claude/Grok/Antigravity 그래프 history는 보존합니다. cache logs는 남을 수 있습니다. Claude statusLine 설정은 읽거나 수정하지 않으므로 수동 연결했다면 기존 command를 직접 복구해야 합니다. helper는 유지합니다. |
 | `script/uninstall.sh --reset-preferences` | user component 삭제와 설정 초기화 | 위 삭제 범위에 MacDog UserDefaults 초기화와 가능한 `SleepDisabled=0` 복구를 더합니다. cache logs는 남을 수 있고 helper는 유지합니다. |
 | `script/uninstall.sh --with-helper` | user component와 optional helper 삭제 | user component와 `/Library` helper를 함께 제거합니다. |
 | `script/uninstall.sh --helper-only` | helper만 삭제 | 실행 중인 앱과 user LaunchAgent는 건드리지 않고 `/Library` helper만 제거합니다. |

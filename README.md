@@ -8,7 +8,8 @@
 
 `1.9.0` 제품의 설정 visible mode는 `Codex`와 `Grok`만 보여 주고 Claude source는 숨깁니다.
 published `v1.9.0`은 provider를 하나만 고릅니다. `1.9.4`는 Claude 체크를 다시 넣습니다.
-기본값은 꺼짐이고, 기존 Codex/Grok 선택은 유지합니다.
+`1.9.5`는 Google Antigravity(`agy`) 체크를 네 번째 provider로 추가합니다.
+기본값은 꺼짐이고, 기존 Codex/Grok/Claude 선택은 유지합니다.
 
 ## 설치
 
@@ -78,10 +79,12 @@ v1.9.4 demo snapshot입니다. 값은 환경마다 다릅니다. 팝오버는 �
 | 활성 자원 | CPU, 메모리, 저장, 네트워크 |
 | 잠들지 않기 | 끔 / 시간 / 상태 기준 |
 | 배터리 | Apple silicon native Charge Limit 80–100% |
-| 설정 | Codex/Grok/Claude 체크, 메인, 상세 그래프, 현재 잔여 사용량, `% 표기`, 날짜 기준, 알림, 로그인, 펫 |
+| 설정 | Codex/Grok/Claude/Antigravity 체크, 메인, 상세 그래프, 현재 잔여 사용량, `% 표기`, 날짜 기준, 알림, 로그인, 펫 |
 
 Codex 5시간이 있으면 주간 아래에 붙이고, 없으면 숨깁니다. weekly-only는 정상 partial success입니다.
 Grok는 SuperGrok / Grok Build 주간 pool만 보고 5시간은 만들지 않습니다.
+Antigravity는 `agy usage --json` 주간 잔여를 기본으로 보며, 5시간 창이 있을 때만 표출하고
+추가 모델 그룹은 Antigravity 카드 내부 `내부 풀`로 구분합니다.
 
 ## CLI
 
@@ -92,6 +95,8 @@ codex-usage status --write-cache
 codex-usage doctor
 macdog-grok-usage status
 macdog-grok-usage status --write-cache
+macdog-antigravity-usage status
+macdog-antigravity-usage status --write-cache
 ```
 
 Codex 원천은 app-server `account/rateLimits/read`입니다. 주간 history는
@@ -123,7 +128,9 @@ GitHub Releases Latest: `v1.9.4`. 공개본 검증 예는
 [v1.8.0](https://github.com/dhseo90/MacDog/releases/tag/v1.8.0)
 (`14d716a88ea10a77344a4f9aa3651c23b1160f8c`)입니다.
 
-이번 증거는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md),
+이번 개발 대상(`v1.9.5`) 증거와 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
+계약은 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md)입니다.
+직전 공개본 증거는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md),
 계약은 [Docs/V194ClaudeLookupAndGrokWeekly.md](Docs/V194ClaudeLookupAndGrokWeekly.md)입니다.
 v1.9.3 기록은 [Docs/V193ReleaseReadiness.md](Docs/V193ReleaseReadiness.md)와
 [Docs/V193CodexRemainingCredits.md](Docs/V193CodexRemainingCredits.md)입니다.
@@ -148,7 +155,11 @@ Apple Developer 계정이 필요한 기능명은 나열하지 않습니다.
 | [Docs/ReleasePackaging.md](Docs/ReleasePackaging.md) | DMG와 릴리즈 흐름 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | PR |
 
-버전 기록: [V193](Docs/V193CodexRemainingCredits.md) ·
+버전 기록: [V195](Docs/V195AntigravityUsage.md) ·
+[V195ReleaseReadiness](Docs/V195ReleaseReadiness.md) ·
+[V194](Docs/V194ClaudeLookupAndGrokWeekly.md) ·
+[V194ReleaseReadiness](Docs/V194ReleaseReadiness.md) ·
+[V193](Docs/V193CodexRemainingCredits.md) ·
 [V193ReleaseReadiness](Docs/V193ReleaseReadiness.md) ·
 [V192](Docs/V192MenuBarGlancePolish.md) ·
 [V192ReleaseReadiness](Docs/V192ReleaseReadiness.md) ·

@@ -1,7 +1,7 @@
 # v1.9.5 Antigravity 사용량 추가
 
-상태: 설계 초안
-작성일: 2026-12-06
+상태: 구현 및 로컬 검증 완료 (릴리즈 절차 대기)
+작성일: 2026-12-06 (최종 갱신: 2026-12-16)
 대상 버전: `1.9.5`
 기준 브랜치: `v1.9.5`
 기준 head: `main` `8e6d8fa`
@@ -15,7 +15,7 @@
 2. 기존 멀티 provider 계약(`UsageProviderSelection`, 독립 CLI cache writer, `no-fallback`,
    auth/비밀정보 미저장, 공통 `WeeklyRemainingHistoryBlock`)을 그대로 유지한다.
 3. 주간(`weekly`) 잔여율을 기본 행으로 두고, 5시간 단기 창은 `agy` 응답에 실제로 존재할 때만
-   메인 카드에 표출하며 없으면 합성하지 않고 숨긴다.
+   메인·보조 카드에 표출하며 없으면 합성하지 않고 숨긴다.
 
 ## 사전 조사 및 실측 결과 (2026-12-06)
 
@@ -73,13 +73,16 @@ atomic write를 유지한다.
 - 기존 MacDog 캐시 계약과 통일하기 위해 모든 시각(`fetchedAt`, `lastUsageObservedAt`,
   `resetsAt`)은 **Unix epoch `Int`**로 저장한다 (`agy` 응답의 ISO-8601 `reset_time`을 파싱해 변환).
 - 잔여율/사용률:
-  - `remainingPercent = clamp(remaining_fraction * 100, 0...100)`
+  - `remainingPercent = clamp((remaining_fraction * 100).rounded(), 0...100)` (정수 반올림으로
+    고정 `30pt` 퍼센트 컬럼에 맞춤)
   - `usedPercent = 100 - remainingPercent`
 - 대표 그룹 선택:
   - 복수 그룹이 응답될 경우 `"Gemini Models"`를 우선 선택하고, 해당 이름이 없으면 유효한 주간
     버킷을 가진 첫 번째 그룹을 대표 그룹으로 사용한다.
-  - 그룹 간 사용률 합산·평균은 금지한다. 추가 모델 그룹이 있는 경우의 요약은 상세 패널
-    (`AntigravityUsagePanel`) 보조 표시로만 검토한다.
+  - 그룹 간 사용률 합산·평균은 금지한다. `"Claude and GPT models"` 등 추가 모델 그룹은
+    `additionalGroups`로 보존해 Antigravity가 메인일 때 상단 `Antigravity` 카드 내부의
+    컴팩트 `내부 풀` 영역으로만 표시한다(단독 Codex/Claude provider 게이지로 분리하지 않음).
+    미사용 버킷(`usedPercent == 0 && resetsAt == nil`)은 `미사용`으로 표시한다.
 - **주간 vs 5시간 창 규칙:**
   - 성공 캐시에는 `weekly` 창(`window == "weekly"` 또는 주간 버킷 식별자)이 필수다.
   - `5시간` 창은 응답 버킷 중 단기(5시간) 창으로 식별되는 유효 버킷이 있을 때만 optional
@@ -122,12 +125,14 @@ atomic write를 유지한다.
      배치)으로 정리한다.
 2. **게이지 조회 (`CombinedUsageGauges`)**
    - `AntigravityUsageGaugeQuery: UsageGaugeQuerying` 추가, `UsageGaugeQueryCatalog.visibleQueries` 등록.
-   - 메인 provider일 때: `주간` + (응답에 존재할 때만) `5시간` 2개 행.
-   - 보조 provider일 때: `주간` 1개 행만 표출 (5시간 행·상세 그래프 숨김).
+   - 메인 provider일 때: `주간` + (응답에 존재할 때만) `5시간` 행 + 추가 모델 그룹(`내부 풀`) 컴팩트 표시.
+   - 보조 provider일 때: `주간` + (응답에 존재할 때만) `5시간` 행 표출(추가 모델 그룹·상세 그래프 숨김).
    - 실패/stale/미연결 시 타 provider로 fallback 금지.
 3. **상세 패널 및 그래프 (`UsagePopoverView`, `AntigravityUsagePanel`)**
    - `antigravity-usage-history.json`을 공용 `CodexUsageWeeklyHistory` 형식으로 저장해
      별도 어댑터 없이 공통 `WeeklyRemainingHistoryBlock`에 직접 바인딩한다.
+   - `CodexUsagePanel`과 동일한 `minimumColumnHeight` 기반 높이 자동 확장으로 남는 세로 여백을
+     주간 그래프에 배분하고, 1번 탭 `ScrollView`는 `.scrollIndicators(.hidden)`을 사용한다.
    - pace 요약 및 미설치/미로그인 안내 뷰 제공.
 4. **런타임·메뉴바·알림·설치 동기화**
    - `UsageMonitorState`: `antigravityUsage`, `phase`, `toolTip`, `nextResetGlance(now:)`.
@@ -173,7 +178,15 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer /usr/bin/xcodebuild bui
   -project MacDog.xcodeproj -scheme MacDog -configuration Debug CODE_SIGNING_ALLOWED=NO
 ```
 
-- `./script/verify_app_privacy_boundaries.sh` 및 `v1.9.5` 계약 verifier
+- `./script/verify_app_privacy_boundaries.sh` 및 `MACDOG_APP_VERSION=1.9.5 ./script/check.sh --no-run`
+
+## 로컬 검증 기록 (2026-12-16, `086ccc6` 기준)
+
+- `swift test`: 662 executed, 4 skipped, 0 failures (`MacDogTests` 383, `MacDogPrivilegedHelperSupportTests` 29, `CodexUsageCoreTests` 250)
+- 서명 없는 Xcode Debug 빌드: `BUILD SUCCEEDED`
+- `./script/verify_app_privacy_boundaries.sh`, `git diff --check`: 통과
+- 라이브 캐시 write (`macdog-antigravity-usage status --write-cache --timeout 30`): 성공
+- 로컬 DMG (`MacDog-1.9.5.dmg`): SHA-256 `OK`, `hdiutil verify` `VALID`, 사용자 Finder 드래그 GUI 확인 완료 (공개 DMG 설치 smoke는 릴리즈 공개 후 별도 수행)
 
 ## 제외 경계
 
