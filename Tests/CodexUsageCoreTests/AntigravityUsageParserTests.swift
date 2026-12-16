@@ -46,8 +46,8 @@ final class AntigravityUsageParserTests: XCTestCase {
         let snapshot = try AntigravityUsageParser.snapshot(from: Data(payload.utf8))
 
         XCTAssertEqual(snapshot.groupName, "Gemini Models")
-        XCTAssertEqual(snapshot.weekly.remainingPercent, 41.670161485671997, accuracy: 0.0001)
-        XCTAssertEqual(snapshot.weekly.usedPercent, 58.329838514328, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.weekly.remainingPercent, 42, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.weekly.usedPercent, 58, accuracy: 0.0001)
         XCTAssertEqual(snapshot.weekly.resetsAt, 1_797_159_693)
         XCTAssertNil(snapshot.fiveHour)
     }

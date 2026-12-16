@@ -9,10 +9,9 @@ public struct AntigravityUsageWindow: Codable, Equatable, Sendable {
         guard remainingFraction.isFinite, (0...1).contains(remainingFraction) else {
             return nil
         }
-        let remaining = remainingFraction * 100
-        let used = 100 - remaining
-        self.usedPercent = min(max(used, 0), 100)
-        self.remainingPercent = 100 - self.usedPercent
+        let remaining = min(max((remainingFraction * 100).rounded(.toNearestOrAwayFromZero), 0), 100)
+        self.usedPercent = 100 - remaining
+        self.remainingPercent = remaining
         self.resetsAt = resetsAt.flatMap { $0 > 0 ? $0 : nil }
     }
 
