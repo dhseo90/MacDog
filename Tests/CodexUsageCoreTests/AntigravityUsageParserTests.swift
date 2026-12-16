@@ -104,6 +104,11 @@ final class AntigravityUsageParserTests: XCTestCase {
         XCTAssertEqual(snapshot.fiveHour?.remainingPercent ?? -1, 25, accuracy: 0.0001)
         XCTAssertEqual(snapshot.fiveHour?.resetsAt, 1_796_572_800)
         XCTAssertEqual(snapshot.maxUsedPercent, 75, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.additionalGroups.count, 1)
+        XCTAssertEqual(snapshot.additionalGroups.first?.name, "Claude and GPT models")
+        XCTAssertEqual(snapshot.additionalGroups.first?.weekly.remainingPercent ?? -1, 90, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.additionalGroups.first?.weekly.usedPercent ?? -1, 10, accuracy: 0.0001)
+        XCTAssertNil(snapshot.additionalGroups.first?.fiveHour)
     }
 
     func testNormalizesUnixEpochZeroResetTimeToNil() throws {

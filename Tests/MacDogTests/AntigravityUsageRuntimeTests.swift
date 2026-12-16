@@ -89,4 +89,53 @@ final class AntigravityUsageRuntimeTests: XCTestCase {
         XCTAssertTrue(AntigravityCLISetupGuide.installCommand.contains("https://antigravity.google/cli/install.sh"))
         XCTAssertEqual(AntigravityCLISetupGuide.loginCommand, "agy")
     }
+
+    func testPartnerPoolStaysScopedToAntigravityAndDoesNotCreateSeparateProviderGauge() throws {
+        let fetchedAt = Int(now.timeIntervalSince1970) - 30
+        let geminiWeekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.90, resetsAt: fetchedAt + 604_800))
+        let partnerWeekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.05, resetsAt: nil))
+        let preview = AntigravityUsagePreviewState(
+            isEnabled: true,
+            cacheSnapshot: AntigravityUsageCacheSnapshot(
+                fetchedAt: fetchedAt,
+                lastUsageObservedAt: fetchedAt,
+                staleAfterSeconds: 600,
+                groupName: "Gemini Models",
+                weekly: geminiWeekly,
+                fiveHour: nil,
+                additionalGroups: [
+                    AntigravityUsageGroupSnapshot(
+                        name: "Claude and GPT models",
+                        weekly: partnerWeekly,
+                        fiveHour: nil
+                    )
+                ],
+                issue: nil
+            ),
+            history: .empty,
+            loadIssue: nil
+        )
+        let state = UsageMonitorState(
+            report: nil,
+            cacheSnapshot: nil,
+            errorMessage: nil,
+            antigravityUsage: preview,
+            usageProviderMode: .antigravity,
+            usageProviderSelection: UsageProviderSelection(
+                enabled: .antigravity,
+                main: .antigravity,
+                detailGraphVisible: true
+            ),
+            runnerEvaluationDate: now
+        )
+
+        let gauges = CombinedUsageGauges.make(state: state, now: now)
+        XCTAssertEqual(gauges.groups.map(\.provider), [.antigravity])
+        XCTAssertEqual(state.phase, .calm)
+        XCTAssertEqual(
+            MenuBarWeeklyRemainingLabel.make(state: state, visible: true, showsPercentSign: true, now: now).text,
+            "90%"
+        )
+        XCTAssertEqual(preview.cacheSnapshot?.displayedAdditionalGroups(now: now).first?.name, "Claude and GPT models")
+    }
 }

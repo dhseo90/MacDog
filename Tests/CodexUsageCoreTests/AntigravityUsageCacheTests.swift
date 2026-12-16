@@ -59,13 +59,28 @@ final class AntigravityUsageCacheTests: XCTestCase {
         let store = fixture.store()
         let weekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.8, resetsAt: 1_900_600_000))
         let fiveHour = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.15, resetsAt: 1_900_018_000))
-        let snapshot = AntigravityUsageSnapshot(groupName: "Gemini Models", weekly: weekly, fiveHour: fiveHour)
+        let partnerWeekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 1.0, resetsAt: nil))
+        let partnerFiveHour = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.05, resetsAt: 1_900_018_000))
+        let snapshot = AntigravityUsageSnapshot(
+            groupName: "Gemini Models",
+            weekly: weekly,
+            fiveHour: fiveHour,
+            additionalGroups: [
+                AntigravityUsageGroupSnapshot(
+                    name: "Claude and GPT models",
+                    weekly: partnerWeekly,
+                    fiveHour: partnerFiveHour
+                )
+            ]
+        )
 
         _ = try store.record(snapshot, at: fixture.timestamp)
         let cache = try store.read()
         XCTAssertEqual(cache.status(now: fixture.now), .available)
         XCTAssertEqual(cache.freshFiveHour(now: fixture.now), fiveHour)
         XCTAssertEqual(cache.freshMaxUsedPercent(now: fixture.now) ?? -1, 85, accuracy: 0.0001)
+        XCTAssertEqual(cache.displayedAdditionalGroups(now: fixture.now).count, 1)
+        XCTAssertEqual(cache.displayedAdditionalGroups(now: fixture.now).first?.name, "Claude and GPT models")
         XCTAssertEqual(fiveHour.windowReport(kind: .fiveHour).windowDurationMins, 300)
         XCTAssertEqual(weekly.windowReport(kind: .weekly).windowDurationMins, 10_080)
     }

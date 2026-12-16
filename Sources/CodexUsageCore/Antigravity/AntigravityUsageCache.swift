@@ -30,6 +30,7 @@ public struct AntigravityUsageCacheSnapshot: Codable, Equatable, Sendable {
     public let groupName: String?
     public let weekly: AntigravityUsageWindow?
     public let fiveHour: AntigravityUsageWindow?
+    public let additionalGroups: [AntigravityUsageGroupSnapshot]
     public let issue: AntigravityUsageCacheIssue?
 
     public init(
@@ -41,6 +42,7 @@ public struct AntigravityUsageCacheSnapshot: Codable, Equatable, Sendable {
         groupName: String? = nil,
         weekly: AntigravityUsageWindow?,
         fiveHour: AntigravityUsageWindow? = nil,
+        additionalGroups: [AntigravityUsageGroupSnapshot] = [],
         issue: AntigravityUsageCacheIssue?
     ) {
         self.schemaVersion = schemaVersion
@@ -51,7 +53,23 @@ public struct AntigravityUsageCacheSnapshot: Codable, Equatable, Sendable {
         self.groupName = groupName
         self.weekly = weekly
         self.fiveHour = fiveHour
+        self.additionalGroups = additionalGroups
         self.issue = issue
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        let decodedSource = try container.decode(String.self, forKey: .source)
+        source = decodedSource == Self.allowedSource ? decodedSource : Self.allowedSource
+        fetchedAt = try container.decode(Int.self, forKey: .fetchedAt)
+        lastUsageObservedAt = try container.decodeIfPresent(Int.self, forKey: .lastUsageObservedAt)
+        staleAfterSeconds = try container.decode(Int.self, forKey: .staleAfterSeconds)
+        groupName = try container.decodeIfPresent(String.self, forKey: .groupName)
+        weekly = try container.decodeIfPresent(AntigravityUsageWindow.self, forKey: .weekly)
+        fiveHour = try container.decodeIfPresent(AntigravityUsageWindow.self, forKey: .fiveHour)
+        additionalGroups = try container.decodeIfPresent([AntigravityUsageGroupSnapshot].self, forKey: .additionalGroups) ?? []
+        issue = try container.decodeIfPresent(AntigravityUsageCacheIssue.self, forKey: .issue)
     }
 
     public func status(now: Date = Date()) -> AntigravityUsageCacheStatus {
@@ -102,6 +120,25 @@ public struct AntigravityUsageCacheSnapshot: Codable, Equatable, Sendable {
     public func freshMaxUsedPercent(now: Date = Date()) -> Double? {
         guard let weekly = freshWeekly(now: now) else { return nil }
         return max(weekly.usedPercent, freshFiveHour(now: now)?.usedPercent ?? 0)
+    }
+
+    public func displayedAdditionalGroups(now: Date = Date()) -> [AntigravityUsageGroupSnapshot] {
+        guard issue != nil || status(now: now) == .available else { return [] }
+        let timestamp = Int(now.timeIntervalSince1970)
+        return additionalGroups.map { group in
+            let validFiveHour: AntigravityUsageWindow?
+            if let fiveHour = group.fiveHour,
+               fiveHour.resetsAt.map({ $0 > timestamp }) ?? true {
+                validFiveHour = fiveHour
+            } else {
+                validFiveHour = nil
+            }
+            return AntigravityUsageGroupSnapshot(
+                name: group.name,
+                weekly: group.weekly,
+                fiveHour: validFiveHour
+            )
+        }
     }
 }
 
@@ -218,6 +255,7 @@ public struct AntigravityUsageCacheStore {
                 groupName: usage.groupName,
                 weekly: usage.weekly,
                 fiveHour: usage.fiveHour,
+                additionalGroups: usage.additionalGroups,
                 issue: nil
             ))
         }
@@ -240,6 +278,7 @@ public struct AntigravityUsageCacheStore {
                 groupName: existing?.groupName,
                 weekly: existing?.weekly,
                 fiveHour: existing?.fiveHour,
+                additionalGroups: existing?.additionalGroups ?? [],
                 issue: AntigravityUsageCacheIssue(code: sanitized, recordedAt: fetchedAt)
             ))
         }

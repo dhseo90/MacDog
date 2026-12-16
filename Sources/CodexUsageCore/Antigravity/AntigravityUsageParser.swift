@@ -35,19 +35,38 @@ public struct AntigravityUsageWindow: Codable, Equatable, Sendable {
     }
 }
 
-public struct AntigravityUsageSnapshot: Codable, Equatable, Sendable {
-    public let groupName: String?
+public struct AntigravityUsageGroupSnapshot: Codable, Equatable, Sendable {
+    public let name: String
     public let weekly: AntigravityUsageWindow
     public let fiveHour: AntigravityUsageWindow?
 
     public init(
-        groupName: String?,
+        name: String,
         weekly: AntigravityUsageWindow,
         fiveHour: AntigravityUsageWindow? = nil
+    ) {
+        self.name = name
+        self.weekly = weekly
+        self.fiveHour = fiveHour
+    }
+}
+
+public struct AntigravityUsageSnapshot: Codable, Equatable, Sendable {
+    public let groupName: String?
+    public let weekly: AntigravityUsageWindow
+    public let fiveHour: AntigravityUsageWindow?
+    public let additionalGroups: [AntigravityUsageGroupSnapshot]
+
+    public init(
+        groupName: String?,
+        weekly: AntigravityUsageWindow,
+        fiveHour: AntigravityUsageWindow? = nil,
+        additionalGroups: [AntigravityUsageGroupSnapshot] = []
     ) {
         self.groupName = groupName
         self.weekly = weekly
         self.fiveHour = fiveHour
+        self.additionalGroups = additionalGroups
     }
 
     public var maxUsedPercent: Double {
@@ -110,10 +129,24 @@ public enum AntigravityUsageParser: Sendable {
         }
 
         let parsedGroups = try groups.compactMap(parseGroup)
-        guard let selected = selectRepresentativeGroup(from: parsedGroups) else {
+        guard let selectedIndex = selectRepresentativeGroupIndex(from: parsedGroups) else {
             throw AntigravityUsageParseError.weeklyWindowMissing
         }
-        return selected
+        let selected = parsedGroups[selectedIndex]
+        let additional = parsedGroups.enumerated().compactMap { index, group -> AntigravityUsageGroupSnapshot? in
+            guard index != selectedIndex else { return nil }
+            return AntigravityUsageGroupSnapshot(
+                name: group.groupName ?? "Partner Models",
+                weekly: group.weekly,
+                fiveHour: group.fiveHour
+            )
+        }
+        return AntigravityUsageSnapshot(
+            groupName: selected.groupName,
+            weekly: selected.weekly,
+            fiveHour: selected.fiveHour,
+            additionalGroups: additional
+        )
     }
 
     private static func parseGroup(_ group: [String: Any]) throws -> AntigravityUsageSnapshot? {
@@ -143,20 +176,20 @@ public enum AntigravityUsageParser: Sendable {
         )
     }
 
-    private static func selectRepresentativeGroup(
+    private static func selectRepresentativeGroupIndex(
         from groups: [AntigravityUsageSnapshot]
-    ) -> AntigravityUsageSnapshot? {
-        if let exactGemini = groups.first(where: {
+    ) -> Int? {
+        if let exactGemini = groups.firstIndex(where: {
             $0.groupName?.caseInsensitiveCompare("Gemini Models") == .orderedSame
         }) {
             return exactGemini
         }
-        if let anyGemini = groups.first(where: {
+        if let anyGemini = groups.firstIndex(where: {
             $0.groupName?.localizedCaseInsensitiveContains("gemini") == true
         }) {
             return anyGemini
         }
-        return groups.first
+        return groups.indices.first
     }
 
     private static func isWeeklyBucket(_ bucket: [String: Any]) -> Bool {
