@@ -2,27 +2,38 @@ import AppKit
 import CodexUsageCore
 import SwiftUI
 
+private struct AntigravityDetailHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct AntigravityUsagePanel: View {
     let preview: AntigravityUsagePreviewState
     let now: Date
     let showsWeeklyGraph: Bool
+    var minimumColumnHeight: CGFloat?
     private let setupGuide = AntigravityCLISetupGuide()
+    @State private var graphHeightBoost: CGFloat = 0
 
     init(
         preview: AntigravityUsagePreviewState,
         now: Date = Date(),
-        showsWeeklyGraph: Bool = true
+        showsWeeklyGraph: Bool = true,
+        minimumColumnHeight: CGFloat? = nil
     ) {
         self.preview = preview
         self.now = now
         self.showsWeeklyGraph = showsWeeklyGraph
+        self.minimumColumnHeight = minimumColumnHeight
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             statusHeader
             if let weekly = preview.cacheSnapshot?.displayedWeekly(now: now) {
-                let hasAdditionalGroups = !(preview.cacheSnapshot?.displayedAdditionalGroups(now: now).isEmpty ?? true)
                 if showsWeeklyGraph, let resetsAt = weekly.resetsAt, resetsAt > 0 {
                     WeeklyRemainingHistoryBlock(
                         history: mergedHistory(currentWeekly: weekly, resetsAt: resetsAt),
@@ -31,11 +42,7 @@ struct AntigravityUsagePanel: View {
                         currentReport: nil,
                         currentTimestamp: preview.cacheSnapshot?.lastUsageObservedAt
                             ?? Int(now.timeIntervalSince1970),
-                        graphHeight: CodexUsagePanelLayout.weeklyGraphHeight(
-                            fiveHourIsAvailable: preview.cacheSnapshot?.displayedFiveHour(now: now) != nil,
-                            showsResetCredit: true,
-                            showsRemainingCredit: hasAdditionalGroups
-                        )
+                        graphHeight: CodexUsagePanelLayout.weeklyGraphHeight + graphHeightBoost
                     )
                 }
                 if let groupName = preview.cacheSnapshot?.groupName, !groupName.isEmpty {
@@ -50,6 +57,18 @@ struct AntigravityUsagePanel: View {
                 }
             } else {
                 waitingContent
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: AntigravityDetailHeightKey.self, value: proxy.size.height)
+            }
+        }
+        .onPreferenceChange(AntigravityDetailHeightKey.self) { contentHeight in
+            guard let minimumColumnHeight, contentHeight > 0 else { return }
+            let nextBoost = max(0, graphHeightBoost + minimumColumnHeight - contentHeight)
+            if abs(nextBoost - graphHeightBoost) > 0.5 {
+                graphHeightBoost = nextBoost
             }
         }
         .accessibilityIdentifier("antigravity-usage-panel")

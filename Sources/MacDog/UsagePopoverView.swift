@@ -259,7 +259,8 @@ struct UsagePopoverView: View {
                 showsWeeklyGraph: UsageTabSectionVisibility.make(
                     mode: state.usageProviderMode,
                     selection: state.usageProviderSelection
-                ).showsMainWeeklyGraph
+                ).showsMainWeeklyGraph,
+                minimumColumnHeight: minimumColumnHeight
             )
         } else {
             CodexUsagePanel(state: state, minimumColumnHeight: minimumColumnHeight)
