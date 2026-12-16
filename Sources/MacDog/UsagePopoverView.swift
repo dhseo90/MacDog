@@ -110,7 +110,7 @@ struct UsagePopoverView: View {
                             remainingUsageDetail(minimumColumnHeight: proxy.size.height)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .scrollIndicators(.automatic)
+                        .scrollIndicators(.hidden)
                     }
                 } else {
                     remainingUsageDetail()

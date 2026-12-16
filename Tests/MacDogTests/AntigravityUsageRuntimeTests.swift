@@ -131,11 +131,29 @@ final class AntigravityUsageRuntimeTests: XCTestCase {
 
         let gauges = CombinedUsageGauges.make(state: state, now: now)
         XCTAssertEqual(gauges.groups.map(\.provider), [.antigravity])
+        XCTAssertEqual(gauges.groups[0].subGroups.map(\.name), ["Claude and GPT models"])
+        XCTAssertEqual(gauges.groups[0].subGroups[0].items.map(\.kind), [.weekly])
         XCTAssertEqual(state.phase, .calm)
         XCTAssertEqual(
             MenuBarWeeklyRemainingLabel.make(state: state, visible: true, showsPercentSign: true, now: now).text,
             "90%"
         )
         XCTAssertEqual(preview.cacheSnapshot?.displayedAdditionalGroups(now: now).first?.name, "Claude and GPT models")
+        XCTAssertEqual(
+            CombinedUsageGaugeCopy.resetText(
+                .ready(usedPercent: 0, remainingPercent: 100, resetsAt: nil),
+                now: now,
+                showsUnusedWhenZeroWithoutReset: true
+            ),
+            "미사용"
+        )
+        XCTAssertEqual(
+            CombinedUsageGaugeCopy.resetText(
+                .ready(usedPercent: 15, remainingPercent: 85, resetsAt: nil),
+                now: now,
+                showsUnusedWhenZeroWithoutReset: true
+            ),
+            "리셋 미정"
+        )
     }
 }

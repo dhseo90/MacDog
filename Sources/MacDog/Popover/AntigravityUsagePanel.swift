@@ -7,7 +7,6 @@ struct AntigravityUsagePanel: View {
     let now: Date
     let showsWeeklyGraph: Bool
     private let setupGuide = AntigravityCLISetupGuide()
-    private static let antigravityAccent = Color(red: 0.14, green: 0.62, blue: 0.56)
 
     init(
         preview: AntigravityUsagePreviewState,
@@ -20,13 +19,10 @@ struct AntigravityUsagePanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             statusHeader
             if let weekly = preview.cacheSnapshot?.displayedWeekly(now: now) {
-                let additionalGroups = preview.cacheSnapshot?.displayedAdditionalGroups(now: now) ?? []
-                if !additionalGroups.isEmpty {
-                    additionalGroupsSection(additionalGroups)
-                }
+                let hasAdditionalGroups = !(preview.cacheSnapshot?.displayedAdditionalGroups(now: now).isEmpty ?? true)
                 if showsWeeklyGraph, let resetsAt = weekly.resetsAt, resetsAt > 0 {
                     WeeklyRemainingHistoryBlock(
                         history: mergedHistory(currentWeekly: weekly, resetsAt: resetsAt),
@@ -36,7 +32,9 @@ struct AntigravityUsagePanel: View {
                         currentTimestamp: preview.cacheSnapshot?.lastUsageObservedAt
                             ?? Int(now.timeIntervalSince1970),
                         graphHeight: CodexUsagePanelLayout.weeklyGraphHeight(
-                            fiveHourIsAvailable: preview.cacheSnapshot?.displayedFiveHour(now: now) != nil
+                            fiveHourIsAvailable: preview.cacheSnapshot?.displayedFiveHour(now: now) != nil,
+                            showsResetCredit: true,
+                            showsRemainingCredit: hasAdditionalGroups
                         )
                     )
                 }
@@ -55,89 +53,6 @@ struct AntigravityUsagePanel: View {
             }
         }
         .accessibilityIdentifier("antigravity-usage-panel")
-    }
-
-    private func additionalGroupsSection(_ groups: [AntigravityUsageGroupSnapshot]) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.turn.down.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Self.antigravityAccent)
-                Text("Antigravity 내 별도 풀")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Self.antigravityAccent)
-                Spacer(minLength: 0)
-                Text("Antigravity 귀속")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-
-            ForEach(groups, id: \.name) { group in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(group.name)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    partnerWindowRow(title: "주간", window: group.weekly)
-                    if let fiveHour = group.fiveHour {
-                        partnerWindowRow(title: "5시간", window: fiveHour)
-                    }
-                }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Self.antigravityAccent.opacity(0.06))
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Self.antigravityAccent.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                }
-            }
-        }
-        .accessibilityIdentifier("antigravity-additional-groups")
-    }
-
-    private func partnerWindowRow(title: String, window: AntigravityUsageWindow) -> some View {
-        HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 1.5)
-                .fill(Self.antigravityAccent.opacity(0.7))
-                .frame(width: 3, height: 11)
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .frame(width: CombinedUsageGaugeMetrics.windowTitleWidth, alignment: .leading)
-            HStack(spacing: 6) {
-                HStack(spacing: 2) {
-                    Text("\(UsageMonitorState.percent(window.usedPercent))%")
-                        .font(.caption2.monospacedDigit())
-                        .frame(width: CombinedUsageGaugeMetrics.percentWidth, alignment: .trailing)
-                        .lineLimit(1)
-                    Text("사용")
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                .foregroundStyle(.secondary)
-                HStack(spacing: 2) {
-                    Text("\(UsageMonitorState.percent(window.remainingPercent))%")
-                        .font(.caption2.monospacedDigit())
-                        .frame(width: CombinedUsageGaugeMetrics.percentWidth, alignment: .trailing)
-                        .lineLimit(1)
-                    Text("남음")
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                .foregroundStyle(Color.green)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            Spacer(minLength: 2)
-            Text(UsageWindowStatus.resetDateLabel(resetsAt: window.resetsAt, now: now))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
     }
 
     private func mergedHistory(

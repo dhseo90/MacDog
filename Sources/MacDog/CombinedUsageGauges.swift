@@ -22,10 +22,30 @@ struct UsageProviderGaugeItem: Equatable, Identifiable {
     var id: String { "\(provider.rawValue)-\(kind.rawValue)-\(isAuxiliary)" }
 }
 
+struct UsageProviderSubGroup: Equatable, Identifiable {
+    let name: String
+    let items: [UsageProviderGaugeItem]
+
+    var id: String { name }
+}
+
 struct CombinedUsageGaugeGroup: Equatable, Identifiable {
     let provider: UsageProviderMode
     let isAuxiliary: Bool
     let items: [UsageProviderGaugeItem]
+    let subGroups: [UsageProviderSubGroup]
+
+    init(
+        provider: UsageProviderMode,
+        isAuxiliary: Bool,
+        items: [UsageProviderGaugeItem],
+        subGroups: [UsageProviderSubGroup] = []
+    ) {
+        self.provider = provider
+        self.isAuxiliary = isAuxiliary
+        self.items = items
+        self.subGroups = subGroups
+    }
 
     var id: String { "\(provider.rawValue)-\(isAuxiliary)" }
 }
@@ -33,6 +53,13 @@ struct CombinedUsageGaugeGroup: Equatable, Identifiable {
 protocol UsageGaugeQuerying {
     var provider: UsageProviderMode { get }
     func windows(from state: UsageMonitorState, now: Date, isAuxiliary: Bool) -> [UsageProviderGaugeItem]
+    func subGroups(from state: UsageMonitorState, now: Date, isAuxiliary: Bool) -> [UsageProviderSubGroup]
+}
+
+extension UsageGaugeQuerying {
+    func subGroups(from _: UsageMonitorState, now _: Date, isAuxiliary _: Bool) -> [UsageProviderSubGroup] {
+        []
+    }
 }
 
 enum UsageGaugeQueryCatalog {
@@ -210,8 +237,7 @@ struct AntigravityUsageGaugeQuery: UsageGaugeQuerying {
     func windows(from state: UsageMonitorState, now: Date, isAuxiliary: Bool) -> [UsageProviderGaugeItem] {
         let preview = state.antigravityUsage
         var items = [weekly(preview: preview, now: now, isAuxiliary: isAuxiliary)]
-        if !isAuxiliary,
-           let fiveHour = preview.cacheSnapshot?.displayedFiveHour(now: now) {
+        if let fiveHour = preview.cacheSnapshot?.displayedFiveHour(now: now) {
             items.append(
                 UsageProviderGaugeItem(
                     provider: .antigravity,
@@ -222,11 +248,51 @@ struct AntigravityUsageGaugeQuery: UsageGaugeQuerying {
                         remainingPercent: fiveHour.remainingPercent,
                         resetsAt: fiveHour.resetsAt
                     ),
-                    isAuxiliary: false
+                    isAuxiliary: isAuxiliary
                 )
             )
         }
         return items
+    }
+
+    func subGroups(from state: UsageMonitorState, now: Date, isAuxiliary: Bool) -> [UsageProviderSubGroup] {
+        guard !isAuxiliary,
+              let groups = state.antigravityUsage.cacheSnapshot?.displayedAdditionalGroups(now: now),
+              !groups.isEmpty
+        else {
+            return []
+        }
+        return groups.map { group in
+            var items = [
+                UsageProviderGaugeItem(
+                    provider: .antigravity,
+                    kind: .weekly,
+                    title: "주간",
+                    value: .ready(
+                        usedPercent: group.weekly.usedPercent,
+                        remainingPercent: group.weekly.remainingPercent,
+                        resetsAt: group.weekly.resetsAt
+                    ),
+                    isAuxiliary: false
+                )
+            ]
+            if let fiveHour = group.fiveHour {
+                items.append(
+                    UsageProviderGaugeItem(
+                        provider: .antigravity,
+                        kind: .fiveHour,
+                        title: "5시간",
+                        value: .ready(
+                            usedPercent: fiveHour.usedPercent,
+                            remainingPercent: fiveHour.remainingPercent,
+                            resetsAt: fiveHour.resetsAt
+                        ),
+                        isAuxiliary: false
+                    )
+                )
+            }
+            return UsageProviderSubGroup(name: group.name, items: items)
+        }
     }
 
     private func weekly(
@@ -309,6 +375,24 @@ enum CombinedUsageGaugeCopy {
             detail
         }
     }
+
+    static func resetText(
+        _ value: UsageProviderGaugeItem.Value,
+        now: Date,
+        showsUnusedWhenZeroWithoutReset: Bool = false
+    ) -> String {
+        switch value {
+        case let .ready(usedPercent, _, resetsAt):
+            if showsUnusedWhenZeroWithoutReset,
+               resetsAt == nil,
+               usedPercent <= 0 {
+                return "미사용"
+            }
+            return UsageWindowStatus.resetDateLabel(resetsAt: resetsAt, now: now)
+        case .unavailable:
+            return ""
+        }
+    }
 }
 
 struct CombinedUsageGauges: Equatable {
@@ -330,7 +414,8 @@ struct CombinedUsageGauges: Equatable {
             return CombinedUsageGaugeGroup(
                 provider: query.provider,
                 isAuxiliary: isAuxiliary,
-                items: items
+                items: items,
+                subGroups: query.subGroups(from: state, now: now, isAuxiliary: isAuxiliary)
             )
         }
         return CombinedUsageGauges(groups: groups)
@@ -363,6 +448,15 @@ struct CombinedUsageGaugesView: View {
                 .foregroundStyle(group.isAuxiliary ? .secondary : accent)
             ForEach(group.items) { item in
                 compactRow(item, accent: accent)
+            }
+            if !group.subGroups.isEmpty {
+                Rectangle()
+                    .fill(accent.opacity(0.22))
+                    .frame(height: 0.5)
+                    .padding(.vertical, 2)
+                ForEach(group.subGroups) { subGroup in
+                    subGroupSection(subGroup, accent: accent)
+                }
             }
         }
         .padding(.vertical, 5)
@@ -447,16 +541,99 @@ struct CombinedUsageGaugesView: View {
         }
     }
 
+    private func subGroupSection(
+        _ subGroup: UsageProviderSubGroup,
+        accent: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(accent.opacity(0.85))
+                Text(subGroup.name)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text("내부 풀")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(accent.opacity(0.85))
+            }
+            ForEach(subGroup.items) { item in
+                compactSubGroupRow(item, accent: accent)
+            }
+        }
+        .accessibilityIdentifier("antigravity-additional-groups")
+    }
+
+    private func compactSubGroupRow(
+        _ item: UsageProviderGaugeItem,
+        accent: Color
+    ) -> some View {
+        let reset = CombinedUsageGaugeCopy.resetText(
+            item.value,
+            now: now,
+            showsUnusedWhenZeroWithoutReset: true
+        )
+        return HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 1)
+                .fill(accent.opacity(0.55))
+                .frame(width: 2, height: 9)
+                .padding(.leading, 4)
+            Text(item.title)
+                .font(Self.subRowFont.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: CombinedUsageGaugeMetrics.windowTitleWidth - 4, alignment: .leading)
+            subUsageValue(item.value)
+            Spacer(minLength: 2)
+            Text(reset)
+                .font(Self.subRowFont)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .accessibilityLabel("\(item.provider.label) \(item.title)")
+        .accessibilityValue("\(CombinedUsageGaugeCopy.usageText(item.value)) \(reset)")
+    }
+
+    @ViewBuilder
+    private func subUsageValue(_ value: UsageProviderGaugeItem.Value) -> some View {
+        switch value {
+        case let .ready(usedPercent, remainingPercent, _):
+            HStack(spacing: 5) {
+                subPercentPair(value: usedPercent, label: "사용", color: .secondary)
+                subPercentPair(value: remainingPercent, label: "남음", color: Self.remainingColor)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        case let .unavailable(detail):
+            Text(detail)
+                .font(Self.subRowFont)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    private func subPercentPair(value: Double, label: String, color: Color) -> some View {
+        HStack(spacing: 2) {
+            Text("\(UsageMonitorState.percent(value))%")
+                .font(Self.subRowDigitFont)
+                .frame(width: CombinedUsageGaugeMetrics.percentWidth - 2, alignment: .trailing)
+                .lineLimit(1)
+            Text(label)
+                .font(Self.subRowFont)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundStyle(color)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private static let rowFont = Font.caption2
     private static let rowDigitFont = Font.caption2.monospacedDigit()
+    private static let subRowFont = Font.system(size: 9.5)
+    private static let subRowDigitFont = Font.system(size: 9.5).monospacedDigit()
     private static let remainingColor = Color.green
 
     private func resetText(_ value: UsageProviderGaugeItem.Value) -> String {
-        switch value {
-        case let .ready(_, _, resetsAt):
-            UsageWindowStatus.resetDateLabel(resetsAt: resetsAt, now: now)
-        case .unavailable:
-            ""
-        }
+        CombinedUsageGaugeCopy.resetText(value, now: now)
     }
 }

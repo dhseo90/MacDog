@@ -132,7 +132,23 @@ final class CombinedUsageGaugesTests: XCTestCase {
         )
         let auxiliaryGauges = CombinedUsageGauges.make(state: auxiliaryState, now: Self.now)
         XCTAssertEqual(auxiliaryGauges.groups.map(\.provider), [.codex, .antigravity])
-        XCTAssertEqual(auxiliaryGauges.groups[1].items.map(\.kind), [.weekly])
+        XCTAssertEqual(auxiliaryGauges.groups[1].items.map(\.kind), [.weekly, .fiveHour])
+
+        let weeklyOnlyAuxiliaryState = UsageMonitorState(
+            report: Self.report(fiveHourUsedPercent: 40, weeklyUsedPercent: 50),
+            cacheSnapshot: nil,
+            errorMessage: nil,
+            antigravityUsage: weeklyOnlyState.antigravityUsage,
+            usageProviderMode: .codex,
+            usageProviderSelection: UsageProviderSelection(
+                enabled: [.codex, .antigravity],
+                main: .codex,
+                detailGraphVisible: true
+            )
+        )
+        let weeklyOnlyAuxiliaryGauges = CombinedUsageGauges.make(state: weeklyOnlyAuxiliaryState, now: Self.now)
+        XCTAssertEqual(weeklyOnlyAuxiliaryGauges.groups.map(\.provider), [.codex, .antigravity])
+        XCTAssertEqual(weeklyOnlyAuxiliaryGauges.groups[1].items.map(\.kind), [.weekly])
     }
 
     func testSingleGrokShowsWeeklyOnly() throws {
