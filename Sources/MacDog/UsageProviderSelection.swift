@@ -6,7 +6,8 @@ struct UsageProviderMask: OptionSet, Equatable, Sendable {
     static let codex = UsageProviderMask(rawValue: 1 << 0)
     static let grok = UsageProviderMask(rawValue: 1 << 1)
     static let claude = UsageProviderMask(rawValue: 1 << 2)
-    static let visible: UsageProviderMask = [.codex, .grok, .claude]
+    static let antigravity = UsageProviderMask(rawValue: 1 << 3)
+    static let visible: UsageProviderMask = [.codex, .grok, .claude, .antigravity]
 
     var visibleMask: UsageProviderMask {
         intersection(.visible)
@@ -35,6 +36,7 @@ struct UsageProviderSelection: Equatable, Sendable {
     var includesCodex: Bool { includes(.codex) }
     var includesGrok: Bool { includes(.grok) }
     var includesClaude: Bool { includes(.claude) }
+    var includesAntigravity: Bool { includes(.antigravity) }
     var enabledModes: [UsageProviderMode] {
         UsageProviderMode.allCases.filter(includes)
     }
@@ -58,6 +60,8 @@ struct UsageProviderSelection: Equatable, Sendable {
             .grok
         case .claude:
             .claude
+        case .antigravity:
+            .antigravity
         }
     }
 
@@ -71,7 +75,7 @@ struct UsageProviderSelection: Equatable, Sendable {
 
         let enabled: UsageProviderMask = {
             guard let enabledRaw else {
-                if requestedMain == .claude || requestedMain == nil {
+                if requestedMain == .claude || requestedMain == .antigravity || requestedMain == nil {
                     return .codex
                 }
                 return mask(for: requestedMain ?? .codex)
@@ -92,6 +96,9 @@ struct UsageProviderSelection: Equatable, Sendable {
             }
             if enabled.contains(.claude) {
                 return .claude
+            }
+            if enabled.contains(.antigravity) {
+                return .antigravity
             }
             return .codex
         }()

@@ -4,7 +4,7 @@ import XCTest
 
 final class CombinedUsageGaugesTests: XCTestCase {
     func testVisibleQueriesFollowDevelopmentOrderWithoutEmptySlots() {
-        XCTAssertEqual(UsageGaugeQueryCatalog.visibleQueries.map(\.provider), [.codex, .grok, .claude])
+        XCTAssertEqual(UsageGaugeQueryCatalog.visibleQueries.map(\.provider), [.codex, .grok, .claude, .antigravity])
     }
 
     func testDisplayOrderPutsMainFirstThenCatalogOrder() {
@@ -52,6 +52,87 @@ final class CombinedUsageGaugesTests: XCTestCase {
             gauges.items[1].value,
             .ready(usedPercent: 24, remainingPercent: 76, resetsAt: nil)
         )
+    }
+
+    func testAntigravityMainShowsOptionalFiveHourOnlyWhenPresentAndHidesWhenAuxiliary() throws {
+        let weekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.98, resetsAt: 1_900_600_000))
+        let fiveHour = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.95, resetsAt: 1_900_018_000))
+        let fetchedAt = Int(Self.now.timeIntervalSince1970) - 30
+
+        let weeklyOnlyState = UsageMonitorState(
+            report: Self.report(fiveHourUsedPercent: 99, weeklyUsedPercent: 99),
+            cacheSnapshot: nil,
+            errorMessage: nil,
+            antigravityUsage: AntigravityUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: AntigravityUsageCacheSnapshot(
+                    fetchedAt: fetchedAt,
+                    lastUsageObservedAt: fetchedAt,
+                    staleAfterSeconds: 600,
+                    groupName: "Gemini Models",
+                    weekly: weekly,
+                    fiveHour: nil,
+                    issue: nil
+                ),
+                history: .empty,
+                loadIssue: nil
+            ),
+            usageProviderMode: .antigravity,
+            usageProviderSelection: UsageProviderSelection(
+                enabled: .antigravity,
+                main: .antigravity,
+                detailGraphVisible: true
+            )
+        )
+        let weeklyOnlyGauges = CombinedUsageGauges.make(state: weeklyOnlyState, now: Self.now)
+        XCTAssertEqual(weeklyOnlyGauges.items.map(\.kind), [.weekly])
+        XCTAssertEqual(weeklyOnlyGauges.items.first?.value, .ready(usedPercent: 2, remainingPercent: 98, resetsAt: 1_900_600_000))
+
+        let proState = UsageMonitorState(
+            report: Self.report(fiveHourUsedPercent: 40, weeklyUsedPercent: 50),
+            cacheSnapshot: nil,
+            errorMessage: nil,
+            antigravityUsage: AntigravityUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: AntigravityUsageCacheSnapshot(
+                    fetchedAt: fetchedAt,
+                    lastUsageObservedAt: fetchedAt,
+                    staleAfterSeconds: 600,
+                    groupName: "Gemini Models",
+                    weekly: weekly,
+                    fiveHour: fiveHour,
+                    issue: nil
+                ),
+                history: .empty,
+                loadIssue: nil
+            ),
+            usageProviderMode: .antigravity,
+            usageProviderSelection: UsageProviderSelection(
+                enabled: [.codex, .antigravity],
+                main: .antigravity,
+                detailGraphVisible: true
+            )
+        )
+        let proMainGauges = CombinedUsageGauges.make(state: proState, now: Self.now)
+        XCTAssertEqual(proMainGauges.groups.map(\.provider), [.antigravity, .codex])
+        XCTAssertEqual(proMainGauges.groups[0].items.map(\.kind), [.weekly, .fiveHour])
+        XCTAssertEqual(proMainGauges.groups[1].items.map(\.kind), [.weekly])
+
+        let auxiliaryState = UsageMonitorState(
+            report: Self.report(fiveHourUsedPercent: 40, weeklyUsedPercent: 50),
+            cacheSnapshot: nil,
+            errorMessage: nil,
+            antigravityUsage: proState.antigravityUsage,
+            usageProviderMode: .codex,
+            usageProviderSelection: UsageProviderSelection(
+                enabled: [.codex, .antigravity],
+                main: .codex,
+                detailGraphVisible: true
+            )
+        )
+        let auxiliaryGauges = CombinedUsageGauges.make(state: auxiliaryState, now: Self.now)
+        XCTAssertEqual(auxiliaryGauges.groups.map(\.provider), [.codex, .antigravity])
+        XCTAssertEqual(auxiliaryGauges.groups[1].items.map(\.kind), [.weekly])
     }
 
     func testSingleGrokShowsWeeklyOnly() throws {

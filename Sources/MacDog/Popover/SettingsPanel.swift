@@ -192,7 +192,14 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("활성 provider")
                 .font(.caption2.weight(.medium))
-            HStack(spacing: 14) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), alignment: .leading),
+                    GridItem(.flexible(), alignment: .leading)
+                ],
+                alignment: .leading,
+                spacing: 4
+            ) {
                 ForEach(UsageProviderMode.visibleCases) { mode in
                     settingsToggle(mode.label, isOn: enabledBinding(for: mode))
                         .disabled(usageSelection.isOnlyEnabled(mode))

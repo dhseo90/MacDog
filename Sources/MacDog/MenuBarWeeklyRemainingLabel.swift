@@ -44,6 +44,8 @@ struct MenuBarWeeklyRemainingLabel: Equatable {
             remainingPercent = state.claudeUsagePreview.currentWindow(.sevenDay, now: now)?
                 .usedPercent
                 .map { 100 - $0 }
+        case .antigravity:
+            remainingPercent = state.antigravityUsage.cacheSnapshot?.freshWeekly(now: now)?.remainingPercent
         }
 
         guard let remainingPercent else {

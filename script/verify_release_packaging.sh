@@ -163,6 +163,7 @@ if [[ -d "$APP_BUNDLE" && -n "${MACDOG_RELEASE_VERSION:-}" ]]; then
   [[ -x "$stage/MacDog.app/Contents/MacOS/codex-usage" ]] || die "bundled CLI missing or not executable"
   [[ -x "$stage/MacDog.app/Contents/MacOS/macdog-claude-statusline" ]] || die "bundled Claude status line bridge missing or not executable"
   [[ -x "$stage/MacDog.app/Contents/MacOS/macdog-grok-usage" ]] || die "bundled Grok usage writer missing or not executable"
+  [[ -x "$stage/MacDog.app/Contents/MacOS/macdog-antigravity-usage" ]] || die "bundled Antigravity usage writer missing or not executable"
   [[ -f "$stage/MacDog.app/Contents/Resources/MacDog.icns" ]] || die "staged app icon missing"
   [[ ! -e "$stage/MacDog.app/Contents/PlugIns/MacDogWidgetExtension.appex" ]] || die "default release stage must not include WidgetKit extension"
   [[ ! -e "$stage/bin/codex-usage" ]] || die "staged standalone CLI must not exist"

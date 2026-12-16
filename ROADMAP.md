@@ -71,6 +71,7 @@ v1.9.4는 Claude 잔여량 조회를 공통 게이지의 세 번째 분기로 �
 | v1.9.2 | 메뉴바 잔여율 glance polish, uninstall history 보존, Codex CLI 경로 복구 | 메뉴바 glance와 uninstall history는 GitHub Release publish·Finder 재설치·그래프 보존 완료. CLI 경로 복구는 같은 버전 재릴리즈로 진행 중 | Mac/Sleep/Battery 탭 직접 조작 미수행. CLI 재릴리즈의 설치본 교체는 아직 |
 | v1.9.3 | Codex 잔여 크레딧 | GitHub Release 공개. 1번 탭은 초기화권과 잔여 크레딧을 나누고, 없는 항목은 숨기며, 빈 높이는 주간 그래프만 늘림 | Finder 설치본 1.9.3과 final-state 확인 |
 | v1.9.4 | Claude 조회 분기와 Grok 주간 잔여 복구 | Grok 주간 percent 채택과 게이지 유지 완료. Claude는 설정 체크 기본 꺼짐으로 공통 게이지와 주간 그래프에 들어감. 절차는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md) | Claude live event는 계정 없음으로 닫음. 57시간 billing 원문은 없음. 공개 DMG 재설치와 final-state는 공개 후 |
+| v1.9.5 | Antigravity 사용량 추가 | `agy usage --json` 파서·캐시·공용 주간 히스토리, `macdog-antigravity-usage` writer, 공통 게이지/그래프/알림/설치 연동 구현 완료. 설계는 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md) | live 캐시 write, GUI 확인, 릴리즈 절차는 별도 진행 |
 
 ## v1.3.0: 알림 중심 사용량 인지와 탭별 UI 개선
 
@@ -948,6 +949,19 @@ Claude:
 추론 수준: 매우 높음 (xhigh)
 선정 근거: 영향도 2 + 불확실성 2 + 검증 난이도 2 + 변경 범위 2 = 8점.
 Grok 거절 이유가 저장되지 않은 응답에 있고, Claude 선택이 게이지와 migration에 겹칩니다.
+
+## v1.9.5: Antigravity 사용량 추가
+
+`v1.9.5`는 Antigravity(`agy usage --json`) 사용량 조회를 네 번째 visible provider로 추가하고,
+주간을 필수 창으로, 5시간 단기 창을 응답에 존재할 때만 표출하는 optional 창으로 연결합니다.
+상세 설계와 검증 기준은 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md)에 둡니다.
+
+- 외부 `agy` 바이너리는 번들링하지 않고 `AntigravityCLIResolver`로 탐색하며, 앱 본체는
+  `~/.gemini/*` 인증 파일에 접근하지 않고 `macdog-antigravity-usage`가 기록한 전용 캐시만 읽습니다.
+- 주간 시계열은 공용 `CodexUsageWeeklyHistory` 형식으로 저장해 별도 어댑터 없이 공통
+  `WeeklyRemainingHistoryBlock`에 직접 바인딩합니다.
+- 설정 체크는 기본 꺼짐이며, 미설치/미로그인 시 패널에서 터미널 설치·로그인 명령을 제공하고
+  `script/install.sh --with-agy` opt-in 옵션을 지원합니다.
 
 ## RunCat UI 참고 방향
 

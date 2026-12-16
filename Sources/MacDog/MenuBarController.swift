@@ -12,6 +12,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let cacheStore = CodexUsageCacheStore(fileURL: CodexUsageCacheStore.defaultFileURL())
     private let claudeUsageCacheStore = ClaudeUsageCacheStore()
     private let grokUsageCacheStore = GrokUsageCacheStore()
+    private let antigravityUsageCacheStore = AntigravityUsageCacheStore()
     private let fiveHourHistoryStore = CodexUsageFiveHourHistoryStore(
         fileURL: CodexUsageFiveHourHistoryStore.defaultFileURL()
     )
@@ -29,6 +30,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let usageNotificationDispatcher = UsageNotificationDispatcher()
     private let grokUsageNotificationDispatcher = GrokUsageNotificationDispatcher()
     private let claudeUsageNotificationDispatcher = ClaudeUsageNotificationDispatcher()
+    private let antigravityUsageNotificationDispatcher = AntigravityUsageNotificationDispatcher()
     private var sleepPreventionTriggerStatus = SleepPreventionTriggerStatus.disabled
     private var preferences = RunnerPreferences()
     private var animationTimer: Timer?
@@ -38,9 +40,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var usageCacheRefreshGeneration = 0
     private var grokUsageCacheRefreshTask: Task<Void, Never>?
     private var grokUsageCacheRefreshGeneration = 0
+    private var antigravityUsageCacheRefreshTask: Task<Void, Never>?
+    private var antigravityUsageCacheRefreshGeneration = 0
     private var usageNotificationTask: Task<Void, Never>?
     private var lastUsageCacheRefreshAttempt: Date?
     private var lastGrokUsageCacheRefreshAttempt: Date?
+    private var lastAntigravityUsageCacheRefreshAttempt: Date?
     private var localEventMonitor: Any?
     private var globalEventMonitor: Any?
     private var floatingPetController: FloatingPetController?
@@ -237,8 +242,18 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         ), allowLiveRefresh || loadedState.grokUsage.cacheSnapshot == nil {
             requestGrokUsageCacheRefresh(force: allowLiveRefresh)
         }
+        if AntigravityUsageCacheRefreshPolicy.shouldRunLiveRefresh(
+            for: preferences.usageProviderMode,
+            selection: preferences.usageProviderSelection
+        ), allowLiveRefresh || loadedState.antigravityUsage.cacheSnapshot == nil {
+            requestAntigravityUsageCacheRefresh(force: allowLiveRefresh)
+        }
         applyState(
-            loadedState.withRefreshing(usageCacheRefreshTask != nil || grokUsageCacheRefreshTask != nil)
+            loadedState.withRefreshing(
+                usageCacheRefreshTask != nil
+                    || grokUsageCacheRefreshTask != nil
+                    || antigravityUsageCacheRefreshTask != nil
+            )
         )
         scheduleUsageNotificationsIfNeeded(for: loadedState)
 
@@ -270,6 +285,31 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             await MainActor.run {
                 guard let self, self.grokUsageCacheRefreshGeneration == generation else { return }
                 self.grokUsageCacheRefreshTask = nil
+                self.refreshUsage(allowLiveRefresh: false)
+            }
+        }
+    }
+
+    private func requestAntigravityUsageCacheRefresh(force: Bool) {
+        guard antigravityUsageCacheRefreshTask == nil else { return }
+        guard shouldAttemptAntigravityUsageCacheRefresh(force: force) else { return }
+        guard let antigravityUsageURL = UsageCacheRefreshBundleLocator.bundledAntigravityUsageURL() else { return }
+
+        lastAntigravityUsageCacheRefreshAttempt = Date()
+        let command = UsageCacheRefreshCommand.antigravityWriteCache(
+            antigravityUsageURL: antigravityUsageURL,
+            requestTimeout: AntigravityUsageCacheRefreshPolicy.requestTimeout
+        )
+        antigravityUsageCacheRefreshGeneration &+= 1
+        let generation = antigravityUsageCacheRefreshGeneration
+        antigravityUsageCacheRefreshTask = Task { [weak self] in
+            await UsageCacheRefreshRunner.run(
+                command: command,
+                processTimeout: AntigravityUsageCacheRefreshPolicy.processTimeout
+            )
+            await MainActor.run {
+                guard let self, self.antigravityUsageCacheRefreshGeneration == generation else { return }
+                self.antigravityUsageCacheRefreshTask = nil
                 self.refreshUsage(allowLiveRefresh: false)
             }
         }
@@ -312,6 +352,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         if diff.cancelGrokRefresh {
             cancelGrokUsageCacheRefresh()
         }
+        if diff.cancelAntigravityRefresh {
+            cancelAntigravityUsageCacheRefresh()
+        }
     }
 
     private func cancelCodexUsageCacheRefresh() {
@@ -324,6 +367,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         grokUsageCacheRefreshGeneration &+= 1
         grokUsageCacheRefreshTask?.cancel()
         grokUsageCacheRefreshTask = nil
+    }
+
+    private func cancelAntigravityUsageCacheRefresh() {
+        antigravityUsageCacheRefreshGeneration &+= 1
+        antigravityUsageCacheRefreshTask?.cancel()
+        antigravityUsageCacheRefreshTask = nil
     }
 
     private func shouldAttemptUsageCacheRefresh(now: Date = Date(), force: Bool) -> Bool {
@@ -339,6 +388,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             lastAttempt: lastGrokUsageCacheRefreshAttempt,
             now: now,
             force: force
+        )
+    }
+
+    private func shouldAttemptAntigravityUsageCacheRefresh(now: Date = Date(), force: Bool) -> Bool {
+        UsageCacheRefreshThrottle.shouldAttempt(
+            lastAttempt: lastAntigravityUsageCacheRefreshAttempt,
+            now: now,
+            force: force,
+            minimumRetryInterval: AntigravityUsageCacheRefreshPolicy.minimumRetryInterval
         )
     }
 
@@ -371,6 +429,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             case .claude:
                 _ = await claudeUsageNotificationDispatcher.dispatch(
                     for: loadedState.claudeUsagePreview,
+                    enabled: settings.usageNotificationsEnabled,
+                    resetSoonEnabled: settings.resetSoonNotificationsEnabled
+                )
+            case .antigravity:
+                _ = await antigravityUsageNotificationDispatcher.dispatch(
+                    for: loadedState.antigravityUsage,
                     enabled: settings.usageNotificationsEnabled,
                     resetSoonEnabled: settings.resetSoonNotificationsEnabled
                 )
@@ -499,6 +563,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func loadCachedState(errorMessage: String? = nil, systemMetrics: SystemMetricsSnapshot = .unavailable) -> UsageMonitorState {
         let claudeUsagePreview = loadClaudeUsagePreview()
         let grokUsage = loadGrokUsage()
+        let antigravityUsage = loadAntigravityUsage()
         guard SelectedUsageSourcePolicy.shouldEvaluateCodexCache(
             for: preferences.usageProviderMode,
             selection: preferences.usageProviderSelection
@@ -519,6 +584,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
                 claudeUsagePreview: claudeUsagePreview,
                 grokUsage: grokUsage,
+                antigravityUsage: antigravityUsage,
                 usageProviderMode: preferences.usageProviderMode,
                 usageProviderSelection: preferences.usageProviderSelection
             )
@@ -548,6 +614,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                         privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
                         claudeUsagePreview: claudeUsagePreview,
                         grokUsage: grokUsage,
+                        antigravityUsage: antigravityUsage,
                         usageProviderMode: preferences.usageProviderMode,
                         usageProviderSelection: preferences.usageProviderSelection
                     )
@@ -569,6 +636,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                     privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
                     claudeUsagePreview: claudeUsagePreview,
                     grokUsage: grokUsage,
+                    antigravityUsage: antigravityUsage,
                     usageProviderMode: preferences.usageProviderMode,
                     usageProviderSelection: preferences.usageProviderSelection
                 )
@@ -591,6 +659,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
                 claudeUsagePreview: claudeUsagePreview,
                 grokUsage: grokUsage,
+                antigravityUsage: antigravityUsage,
                 usageProviderMode: preferences.usageProviderMode,
                 usageProviderSelection: preferences.usageProviderSelection
             )
@@ -661,6 +730,31 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 cacheSnapshot: nil,
                 history: .empty,
                 loadIssue: "Grok cache를 해석할 수 없습니다."
+            )
+        }
+    }
+
+    private func loadAntigravityUsage() -> AntigravityUsagePreviewState {
+        guard SelectedUsageSourcePolicy.shouldLoadAntigravityCache(
+            for: preferences.usageProviderMode,
+            selection: preferences.usageProviderSelection
+        ) else {
+            return .disabled
+        }
+        do {
+            let storedState = try antigravityUsageCacheStore.readState()
+            return AntigravityUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: storedState.cacheSnapshot,
+                history: storedState.history,
+                loadIssue: nil
+            )
+        } catch {
+            return AntigravityUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: nil,
+                history: .empty,
+                loadIssue: "Antigravity cache를 해석할 수 없습니다."
             )
         }
     }

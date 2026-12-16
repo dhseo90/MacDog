@@ -357,6 +357,61 @@ final class UserComponentInstallerTests: XCTestCase {
         XCTAssertFalse(fileManager.fileExists(atPath: codexPlist.path))
     }
 
+    func testAntigravityLaunchAgentInstallsAndRemovesIndependentlyWithConservativeInterval() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        var calls: [[String]] = []
+        let installer = UserComponentInstaller(
+            appBundleURL: app,
+            homeDirectory: home,
+            launchctlRunner: { arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        let withAntigravity = UsageProviderSelection(
+            enabled: [.codex, .antigravity],
+            main: .codex,
+            detailGraphVisible: true
+        )
+
+        try installer.synchronizeUsageCacheAgent(for: withAntigravity)
+
+        let antigravityPlistURL = home
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+            .appendingPathComponent("\(UserComponentInstaller.antigravityCacheLabel).plist")
+        let codexPlistURL = home
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+            .appendingPathComponent("\(UserComponentInstaller.cacheLabel).plist")
+        XCTAssertTrue(fileManager.fileExists(atPath: antigravityPlistURL.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: codexPlistURL.path))
+        XCTAssertTrue(calls.contains(["bootstrap", "gui/\(getuid())", antigravityPlistURL.path]))
+
+        let plistData = try Data(contentsOf: antigravityPlistURL)
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(plist["Label"] as? String, UserComponentInstaller.antigravityCacheLabel)
+        XCTAssertEqual(plist["StartInterval"] as? Int, 300)
+        XCTAssertEqual(
+            plist["ProgramArguments"] as? [String],
+            [
+                app.appendingPathComponent("Contents/MacOS/macdog-antigravity-usage").path,
+                "status",
+                "--write-cache",
+                "--timeout",
+                "30"
+            ]
+        )
+
+        let codexOnly = UsageProviderSelection(enabled: .codex, main: .codex, detailGraphVisible: true)
+        try installer.synchronizeUsageCacheAgent(for: codexOnly)
+
+        XCTAssertFalse(fileManager.fileExists(atPath: antigravityPlistURL.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: codexPlistURL.path))
+    }
+
     func testCacheLaunchAgentPlistMirrorsWidgetCacheOnlyWhenRequested() throws {
         let data = try UserComponentInstaller.cachePlistData(
             appCLIPath: "/Applications/MacDog.app/Contents/MacOS/codex-usage",
@@ -474,7 +529,7 @@ final class UserComponentInstallerTests: XCTestCase {
         let app = home.appendingPathComponent("Applications/MacDog.app", isDirectory: true)
         let macos = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
         try fileManager.createDirectory(at: macos, withIntermediateDirectories: true)
-        for name in ["codex-usage", "macdog-grok-usage"] {
+        for name in ["codex-usage", "macdog-grok-usage", "macdog-antigravity-usage"] {
             let url = macos.appendingPathComponent(name)
             try Data("#!/bin/sh\nexit 0\n".utf8).write(to: url)
             try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)

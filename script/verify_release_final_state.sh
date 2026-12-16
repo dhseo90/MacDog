@@ -268,6 +268,8 @@ PLIST
   chmod +x "$app/Contents/MacOS/macdog-claude-statusline"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$app/Contents/MacOS/macdog-grok-usage"
   chmod +x "$app/Contents/MacOS/macdog-grok-usage"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$app/Contents/MacOS/macdog-antigravity-usage"
+  chmod +x "$app/Contents/MacOS/macdog-antigravity-usage"
   cat >"$app/Contents/MacOS/$APP_NAME" <<SCRIPT
 #!/usr/bin/env bash
 set -euo pipefail
@@ -627,6 +629,7 @@ installed_binary="$installed_app/Contents/MacOS/$APP_NAME"
 installed_cli="$installed_app/Contents/MacOS/codex-usage"
 installed_claude_bridge="$installed_app/Contents/MacOS/macdog-claude-statusline"
 installed_grok_usage="$installed_app/Contents/MacOS/macdog-grok-usage"
+installed_antigravity_usage="$installed_app/Contents/MacOS/macdog-antigravity-usage"
 failures=()
 
 if [[ ! -d "$installed_app" ]]; then
@@ -658,6 +661,9 @@ if [[ -d "$installed_app" ]]; then
   fi
   if [[ ! -x "$installed_grok_usage" ]]; then
     failures+=("installed Grok usage writer is not runnable: $installed_grok_usage")
+  fi
+  if [[ ! -x "$installed_antigravity_usage" ]]; then
+    failures+=("installed Antigravity usage writer is not runnable: $installed_antigravity_usage")
   fi
 fi
 

@@ -196,10 +196,12 @@ final class UsageMonitorStateTests: XCTestCase {
     }
 
     func testVisibleSettingsModesIncludeClaudeCheckboxAndKeepGrok() {
-        XCTAssertEqual(UsageProviderMode.visibleCases, [.codex, .grok, .claude])
+        XCTAssertEqual(UsageProviderMode.visibleCases, [.codex, .grok, .claude, .antigravity])
         XCTAssertTrue(UsageProviderMode.claude.isVisibleInSettings)
+        XCTAssertTrue(UsageProviderMode.antigravity.isVisibleInSettings)
         XCTAssertEqual(UsageProviderMode.grok.label, "Grok")
         XCTAssertEqual(UsageProviderMode.claude.label, "Claude")
+        XCTAssertEqual(UsageProviderMode.antigravity.label, "Antigravity")
     }
 
     func testGrokModeDoesNotUseCodexRunnerOrTooltip() {

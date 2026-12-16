@@ -33,6 +33,10 @@ let package = Package(
             targets: ["GrokUsageCLI"]
         ),
         .executable(
+            name: "macdog-antigravity-usage",
+            targets: ["AntigravityUsageCLI"]
+        ),
+        .executable(
             name: "MacDog",
             targets: ["MacDog"]
         ),
@@ -62,6 +66,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "GrokUsageCLI",
+            dependencies: ["CodexUsageCore"]
+        ),
+        .executableTarget(
+            name: "AntigravityUsageCLI",
             dependencies: ["CodexUsageCore"]
         ),
         .executableTarget(

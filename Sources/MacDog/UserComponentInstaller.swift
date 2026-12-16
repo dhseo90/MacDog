@@ -5,6 +5,7 @@ import Foundation
 struct UserComponentInstaller {
     static let cacheLabel = "com.dhseo.macdog.usage-cache"
     static let grokCacheLabel = "com.dhseo.macdog.grok-usage-cache"
+    static let antigravityCacheLabel = "com.dhseo.macdog.antigravity-usage-cache"
     static let firstRunHelperPromptDismissedKey = "firstRunHelperPromptDismissed"
 
     private let appBundleURL: URL
@@ -73,6 +74,14 @@ struct UserComponentInstaller {
         selection.includesGrok ? .install : .remove
     }
 
+    static func antigravityCacheAgentAction(for mode: UsageProviderMode) -> UsageCacheAgentAction {
+        mode == .antigravity ? .install : .remove
+    }
+
+    static func antigravityCacheAgentAction(for selection: UsageProviderSelection) -> UsageCacheAgentAction {
+        selection.includesAntigravity ? .install : .remove
+    }
+
     func synchronizeUsageCacheAgent(for mode: UsageProviderMode) throws {
         try synchronizeUsageCacheAgent(for: Self.exclusiveVisibleSelection(for: mode), mode: mode)
     }
@@ -89,6 +98,9 @@ struct UserComponentInstaller {
         let grokAction: UsageCacheAgentAction = hideVisibleWriters
             ? .remove
             : Self.grokCacheAgentAction(for: selection)
+        let antigravityAction: UsageCacheAgentAction = hideVisibleWriters
+            ? .remove
+            : Self.antigravityCacheAgentAction(for: selection)
         switch cacheAction {
         case .install:
             try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
@@ -105,11 +117,19 @@ struct UserComponentInstaller {
         case .remove:
             try removeGrokCacheLaunchAgentIfPresent()
         }
+        switch antigravityAction {
+        case .install:
+            try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
+            try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
+            try installAntigravityCacheLaunchAgentIfNeeded()
+        case .remove:
+            try removeAntigravityCacheLaunchAgentIfPresent()
+        }
     }
 
     private static func exclusiveVisibleSelection(for mode: UsageProviderMode) -> UsageProviderSelection {
         switch mode {
-        case .codex, .grok:
+        case .codex, .grok, .antigravity:
             UsageProviderSelection.normalized(
                 enabledRaw: UsageProviderSelection.mask(for: mode).rawValue,
                 main: mode,
@@ -174,6 +194,27 @@ struct UserComponentInstaller {
         return try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
     }
 
+    static func antigravityCachePlistData(
+        appCLIPath: String,
+        logDirectoryPath: String
+    ) throws -> Data {
+        let plist: [String: Any] = [
+            "Label": antigravityCacheLabel,
+            "ProgramArguments": [
+                appCLIPath,
+                "status",
+                "--write-cache",
+                "--timeout",
+                String(Int(AntigravityUsageCacheRefreshPolicy.requestTimeout))
+            ],
+            "RunAtLoad": true,
+            "StartInterval": AntigravityUsageCacheStore.defaultRefreshIntervalSeconds,
+            "StandardOutPath": "\(logDirectoryPath)/antigravity-cache.out.log",
+            "StandardErrorPath": "\(logDirectoryPath)/antigravity-cache.err.log"
+        ]
+        return try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+    }
+
     private var bundledCLIURL: URL {
         appBundleURL
             .appendingPathComponent("Contents", isDirectory: true)
@@ -186,6 +227,13 @@ struct UserComponentInstaller {
             .appendingPathComponent("Contents", isDirectory: true)
             .appendingPathComponent("MacOS", isDirectory: true)
             .appendingPathComponent("macdog-grok-usage")
+    }
+
+    private var bundledAntigravityCLIURL: URL {
+        appBundleURL
+            .appendingPathComponent("Contents", isDirectory: true)
+            .appendingPathComponent("MacOS", isDirectory: true)
+            .appendingPathComponent("macdog-antigravity-usage")
     }
 
     private var bundledWidgetExtensionURL: URL {
@@ -215,6 +263,10 @@ struct UserComponentInstaller {
 
     private var grokCachePlistURL: URL {
         launchAgentDirectoryURL.appendingPathComponent("\(Self.grokCacheLabel).plist")
+    }
+
+    private var antigravityCachePlistURL: URL {
+        launchAgentDirectoryURL.appendingPathComponent("\(Self.antigravityCacheLabel).plist")
     }
 
     private var logDirectoryURL: URL {
@@ -333,14 +385,46 @@ struct UserComponentInstaller {
     }
 
     private func removeGrokCacheLaunchAgentIfPresent() throws {
+        try removeLaunchAgentIfPresent(label: Self.grokCacheLabel, plistURL: grokCachePlistURL)
+    }
+
+    private func installAntigravityCacheLaunchAgentIfNeeded() throws {
+        guard fileManager.isExecutableFile(atPath: bundledAntigravityCLIURL.path) else {
+            throw UserComponentInstallerError.missingBundledAntigravityCLI(bundledAntigravityCLIURL.path)
+        }
+        let plistData = try Self.antigravityCachePlistData(
+            appCLIPath: bundledAntigravityCLIURL.path,
+            logDirectoryPath: logDirectoryURL.path
+        )
+        try installLaunchAgentPlist(plistData, at: antigravityCachePlistURL)
+    }
+
+    private func removeAntigravityCacheLaunchAgentIfPresent() throws {
+        try removeLaunchAgentIfPresent(label: Self.antigravityCacheLabel, plistURL: antigravityCachePlistURL)
+    }
+
+    private func installLaunchAgentPlist(_ plistData: Data, at plistURL: URL) throws {
+        let existingData = try? Data(contentsOf: plistURL)
+        guard existingData != plistData else {
+            _ = try? launchctl(arguments: ["bootout", guiTarget, plistURL.path])
+            try launchctl(arguments: ["bootstrap", guiTarget, plistURL.path])
+            return
+        }
+
+        _ = try? launchctl(arguments: ["bootout", guiTarget, plistURL.path])
+        try plistData.write(to: plistURL, options: .atomic)
+        try launchctl(arguments: ["bootstrap", guiTarget, plistURL.path])
+    }
+
+    private func removeLaunchAgentIfPresent(label: String, plistURL: URL) throws {
         do {
-            try launchctl(arguments: ["bootout", "\(guiTarget)/\(Self.grokCacheLabel)"])
+            try launchctl(arguments: ["bootout", "\(guiTarget)/\(label)"])
         } catch {
             do {
-                try launchctl(arguments: ["bootout", guiTarget, grokCachePlistURL.path])
+                try launchctl(arguments: ["bootout", guiTarget, plistURL.path])
             } catch {
                 do {
-                    try launchctl(arguments: ["print", "\(guiTarget)/\(Self.grokCacheLabel)"])
+                    try launchctl(arguments: ["print", "\(guiTarget)/\(label)"])
                     throw error
                 } catch let verificationError {
                     guard Self.isMissingLaunchctlServiceError(verificationError) else {
@@ -349,8 +433,8 @@ struct UserComponentInstaller {
                 }
             }
         }
-        if fileManager.fileExists(atPath: grokCachePlistURL.path) {
-            try fileManager.removeItem(at: grokCachePlistURL)
+        if fileManager.fileExists(atPath: plistURL.path) {
+            try fileManager.removeItem(at: plistURL)
         }
     }
 
@@ -411,6 +495,7 @@ enum UsageCacheAgentAction: Equatable {
 enum UserComponentInstallerError: LocalizedError, Equatable {
     case missingBundledCLI(String)
     case missingBundledGrokCLI(String)
+    case missingBundledAntigravityCLI(String)
     case cliSymlinkConflict(path: String, existingTarget: String?)
     case launchctlFailed(String, String)
 
@@ -420,6 +505,8 @@ enum UserComponentInstallerError: LocalizedError, Equatable {
             return "번들 내부 codex-usage 실행 파일을 찾을 수 없습니다: \(path)"
         case .missingBundledGrokCLI(let path):
             return "번들 내부 macdog-grok-usage 실행 파일을 찾을 수 없습니다: \(path)"
+        case .missingBundledAntigravityCLI(let path):
+            return "번들 내부 macdog-antigravity-usage 실행 파일을 찾을 수 없습니다: \(path)"
         case .cliSymlinkConflict(let path, let existingTarget):
             if let existingTarget {
                 return "\(path)에 MacDog가 만들지 않은 codex-usage symlink가 있어 덮어쓰지 않았습니다: \(existingTarget)"

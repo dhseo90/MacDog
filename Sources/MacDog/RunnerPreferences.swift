@@ -66,6 +66,8 @@ struct RunnerPreferences: Equatable {
             "grok"
         case .claude:
             "claude"
+        case .antigravity:
+            "antigravity"
         }
     }
     static let defaultSleepPreventionPreventDisplaySleep = true

@@ -37,7 +37,12 @@ protocol UsageGaugeQuerying {
 
 enum UsageGaugeQueryCatalog {
     static var visibleQueries: [any UsageGaugeQuerying] {
-        [CodexUsageGaugeQuery(), GrokUsageGaugeQuery(), ClaudeUsageGaugeQuery()]
+        [
+            CodexUsageGaugeQuery(),
+            GrokUsageGaugeQuery(),
+            ClaudeUsageGaugeQuery(),
+            AntigravityUsageGaugeQuery()
+        ]
     }
 
     static func displayOrder(
@@ -196,6 +201,70 @@ struct ClaudeUsageGaugeQuery: UsageGaugeQuerying {
             return "오래된 event"
         }
         return "주간 미제공"
+    }
+}
+
+struct AntigravityUsageGaugeQuery: UsageGaugeQuerying {
+    let provider = UsageProviderMode.antigravity
+
+    func windows(from state: UsageMonitorState, now: Date, isAuxiliary: Bool) -> [UsageProviderGaugeItem] {
+        let preview = state.antigravityUsage
+        var items = [weekly(preview: preview, now: now, isAuxiliary: isAuxiliary)]
+        if !isAuxiliary,
+           let fiveHour = preview.cacheSnapshot?.displayedFiveHour(now: now) {
+            items.append(
+                UsageProviderGaugeItem(
+                    provider: .antigravity,
+                    kind: .fiveHour,
+                    title: "5시간",
+                    value: .ready(
+                        usedPercent: fiveHour.usedPercent,
+                        remainingPercent: fiveHour.remainingPercent,
+                        resetsAt: fiveHour.resetsAt
+                    ),
+                    isAuxiliary: false
+                )
+            )
+        }
+        return items
+    }
+
+    private func weekly(
+        preview: AntigravityUsagePreviewState,
+        now: Date,
+        isAuxiliary: Bool
+    ) -> UsageProviderGaugeItem {
+        let value: UsageProviderGaugeItem.Value
+        if let weekly = preview.cacheSnapshot?.displayedWeekly(now: now) {
+            value = .ready(
+                usedPercent: weekly.usedPercent,
+                remainingPercent: weekly.remainingPercent,
+                resetsAt: weekly.resetsAt
+            )
+        } else {
+            value = .unavailable(Self.unavailableText(preview, now: now))
+        }
+        return UsageProviderGaugeItem(
+            provider: .antigravity,
+            kind: .weekly,
+            title: "주간",
+            value: value,
+            isAuxiliary: isAuxiliary
+        )
+    }
+
+    private static func unavailableText(_ preview: AntigravityUsagePreviewState, now: Date) -> String {
+        if let text = preview.weeklyCardUnavailableText() {
+            return text
+        }
+        switch preview.status(now: now) {
+        case .stale:
+            return "오래된 cache · 갱신 대기"
+        case .error:
+            return "cache 확인 필요"
+        case .waiting, .available:
+            return "주간 cache 없음"
+        }
     }
 }
 
@@ -373,6 +442,8 @@ struct CombinedUsageGaugesView: View {
             Color(red: 0.86, green: 0.45, blue: 0.16)
         case .claude:
             Color(red: 0.45, green: 0.32, blue: 0.72)
+        case .antigravity:
+            Color(red: 0.14, green: 0.62, blue: 0.56)
         }
     }
 
