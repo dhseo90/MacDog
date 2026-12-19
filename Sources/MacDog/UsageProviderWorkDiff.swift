@@ -4,12 +4,14 @@ struct UsageProviderWorkDiff: Equatable, Sendable {
     var cancelNotifications: Bool
     var cancelCodexRefresh: Bool
     var cancelGrokRefresh: Bool
+    var cancelAntigravityRefresh: Bool
     var synchronizeCacheAgents: Bool
 
     static let none = UsageProviderWorkDiff(
         cancelNotifications: false,
         cancelCodexRefresh: false,
         cancelGrokRefresh: false,
+        cancelAntigravityRefresh: false,
         synchronizeCacheAgents: false
     )
 
@@ -40,6 +42,7 @@ struct UsageProviderWorkDiff: Equatable, Sendable {
                 cancelNotifications: true,
                 cancelCodexRefresh: true,
                 cancelGrokRefresh: true,
+                cancelAntigravityRefresh: true,
                 synchronizeCacheAgents: true
             )
         }
@@ -51,6 +54,7 @@ struct UsageProviderWorkDiff: Equatable, Sendable {
             cancelNotifications: previousRuntime != currentRuntime || modeChanged,
             cancelCodexRefresh: previousSelection.includesCodex && !currentSelection.includesCodex,
             cancelGrokRefresh: previousSelection.includesGrok && !currentSelection.includesGrok,
+            cancelAntigravityRefresh: previousSelection.includesAntigravity && !currentSelection.includesAntigravity,
             synchronizeCacheAgents: enabledChanged
         )
     }

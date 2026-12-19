@@ -27,6 +27,7 @@ struct UsageMonitorState: Equatable {
     let privilegedHelperInstallSnapshot: PrivilegedHelperInstallSnapshot
     let claudeUsagePreview: ClaudeUsagePreviewState
     let grokUsage: GrokUsagePreviewState
+    let antigravityUsage: AntigravityUsagePreviewState
     let usageProviderMode: UsageProviderMode
     let usageProviderSelection: UsageProviderSelection
     let runnerEvaluationDate: Date
@@ -49,6 +50,7 @@ struct UsageMonitorState: Equatable {
         privilegedHelperInstallSnapshot: PrivilegedHelperInstallSnapshot = .missing,
         claudeUsagePreview: ClaudeUsagePreviewState = .disabled,
         grokUsage: GrokUsagePreviewState = .disabled,
+        antigravityUsage: AntigravityUsagePreviewState = .disabled,
         usageProviderMode: UsageProviderMode = .codex,
         usageProviderSelection: UsageProviderSelection? = nil,
         runnerEvaluationDate: Date = Date()
@@ -70,6 +72,7 @@ struct UsageMonitorState: Equatable {
         self.privilegedHelperInstallSnapshot = privilegedHelperInstallSnapshot
         self.claudeUsagePreview = claudeUsagePreview
         self.grokUsage = grokUsage
+        self.antigravityUsage = antigravityUsage
         self.usageProviderMode = usageProviderMode
         self.usageProviderSelection = usageProviderSelection ?? .exclusive(for: usageProviderMode)
         self.runnerEvaluationDate = runnerEvaluationDate
@@ -98,6 +101,7 @@ struct UsageMonitorState: Equatable {
             privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot,
             claudeUsagePreview: claudeUsagePreview,
             grokUsage: grokUsage,
+            antigravityUsage: antigravityUsage,
             usageProviderMode: usageProviderMode,
             usageProviderSelection: usageProviderSelection,
             runnerEvaluationDate: runnerEvaluationDate
@@ -129,6 +133,7 @@ struct UsageMonitorState: Equatable {
             privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot,
             claudeUsagePreview: claudeUsagePreview,
             grokUsage: grokUsage,
+            antigravityUsage: antigravityUsage,
             usageProviderMode: usageProviderMode,
             usageProviderSelection: usageProviderSelection,
             runnerEvaluationDate: runnerEvaluationDate
@@ -176,6 +181,11 @@ struct UsageMonitorState: Equatable {
             return UsagePressurePhase(usedPercent: usedPercent)
         case .claude:
             guard let usedPercent = claudeUsagePreview.runnerUsedPercent(now: runnerEvaluationDate) else {
+                return .calm
+            }
+            return UsagePressurePhase(usedPercent: usedPercent)
+        case .antigravity:
+            guard let usedPercent = antigravityUsage.runnerUsedPercent(now: runnerEvaluationDate) else {
                 return .calm
             }
             return UsagePressurePhase(usedPercent: usedPercent)
@@ -263,6 +273,8 @@ struct UsageMonitorState: Equatable {
             return grokNextResetGlance(now: now)
         case .claude:
             return claudeNextResetGlance(now: now)
+        case .antigravity:
+            return antigravityNextResetGlance(now: now)
         }
     }
 
@@ -299,6 +311,21 @@ struct UsageMonitorState: Equatable {
         let candidates: [(label: String, resetsAt: Int?)] = [
             ("5시간", claudeUsagePreview.usage?.fiveHour?.resetsAt),
             ("7일", claudeUsagePreview.usage?.sevenDay?.resetsAt)
+        ]
+        let next = candidates.compactMap { candidate -> (String, Int)? in
+            guard let resetsAt = candidate.resetsAt else { return nil }
+            let remaining = Int(ceil(Date(timeIntervalSince1970: TimeInterval(resetsAt)).timeIntervalSince(now)))
+            return remaining > 0 ? (candidate.label, remaining) : nil
+        }
+        .min { $0.1 < $1.1 }
+        guard let next else { return nil }
+        return "다음 초기화: \(next.0) \(Self.relativeDuration(next.1))"
+    }
+
+    private func antigravityNextResetGlance(now: Date) -> String? {
+        let candidates: [(label: String, resetsAt: Int?)] = [
+            ("5시간", antigravityUsage.cacheSnapshot?.freshFiveHour(now: now)?.resetsAt),
+            ("주간", antigravityUsage.cacheSnapshot?.freshWeekly(now: now)?.resetsAt)
         ]
         let next = candidates.compactMap { candidate -> (String, Int)? in
             guard let resetsAt = candidate.resetsAt else { return nil }
@@ -400,6 +427,8 @@ struct UsageMonitorState: Equatable {
             return grokToolTip
         case .claude:
             return claudeToolTip
+        case .antigravity:
+            return antigravityToolTip
         }
     }
 
@@ -433,6 +462,16 @@ struct UsageMonitorState: Equatable {
         let fiveHour = usage.fiveHour?.usedPercent.map { "\(Self.percent($0))% 5시간" } ?? "5시간 현재 제공되지 않음"
         let sevenDay = usage.sevenDay?.usedPercent.map { "\(Self.percent($0))% 7일" } ?? "7일 현재 제공되지 않음"
         return "Claude 사용량: \(fiveHour), \(sevenDay)\(motion)"
+    }
+
+    private var antigravityToolTip: String {
+        let motion = animationPaused ? ", 일시 정지" : ""
+        guard let weekly = antigravityUsage.cacheSnapshot?.freshWeekly(now: runnerEvaluationDate) else {
+            return "Antigravity 사용량: \(antigravityUsage.statusTitle(now: runnerEvaluationDate))\(motion)"
+        }
+        let fiveHour = antigravityUsage.cacheSnapshot?.freshFiveHour(now: runnerEvaluationDate)
+            .map { "\(Self.percent($0.usedPercent))% 5시간" } ?? "5시간 현재 제공되지 않음"
+        return "Antigravity 사용량: \(fiveHour), \(Self.percent(weekly.usedPercent))% 주간\(motion)"
     }
 
     static func percent(_ value: Double) -> String {

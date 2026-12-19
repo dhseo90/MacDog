@@ -26,6 +26,7 @@ enum UsageNotificationRoute: Equatable, Sendable {
     case codex
     case grok
     case claude
+    case antigravity
 
     init(mode: UsageProviderMode, selection: UsageProviderSelection? = nil) {
         if mode == .claude {
@@ -39,6 +40,8 @@ enum UsageNotificationRoute: Equatable, Sendable {
             self = .grok
         case .claude:
             self = .claude
+        case .antigravity:
+            self = .antigravity
         }
     }
 }

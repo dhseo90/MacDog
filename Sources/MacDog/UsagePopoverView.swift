@@ -110,7 +110,7 @@ struct UsagePopoverView: View {
                             remainingUsageDetail(minimumColumnHeight: proxy.size.height)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .scrollIndicators(.automatic)
+                        .scrollIndicators(.hidden)
                     }
                 } else {
                     remainingUsageDetail()
@@ -199,6 +199,9 @@ struct UsagePopoverView: View {
             if state.runtimeProviderMode == .grok {
                 return state.grokUsage.statusTitle(now: now)
             }
+            if state.runtimeProviderMode == .antigravity {
+                return state.antigravityUsage.statusTitle(now: now)
+            }
             return state.lastUpdatedSummary
         case .mac:
             return state.systemMetrics.cpuSummary
@@ -217,6 +220,9 @@ struct UsagePopoverView: View {
         }
         if selectedModule == .codex, state.runtimeProviderMode == .grok {
             return "Grok 사용량"
+        }
+        if selectedModule == .codex, state.runtimeProviderMode == .antigravity {
+            return "Antigravity 사용량"
         }
         return selectedModule.title
     }
@@ -245,6 +251,16 @@ struct UsagePopoverView: View {
                     mode: state.usageProviderMode,
                     selection: state.usageProviderSelection
                 ).showsMainWeeklyGraph
+            )
+        } else if state.runtimeProviderMode == .antigravity {
+            AntigravityUsagePanel(
+                preview: state.antigravityUsage,
+                now: now,
+                showsWeeklyGraph: UsageTabSectionVisibility.make(
+                    mode: state.usageProviderMode,
+                    selection: state.usageProviderSelection
+                ).showsMainWeeklyGraph,
+                minimumColumnHeight: minimumColumnHeight
             )
         } else {
             CodexUsagePanel(state: state, minimumColumnHeight: minimumColumnHeight)

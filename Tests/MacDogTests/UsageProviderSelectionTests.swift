@@ -318,6 +318,40 @@ final class UsageProviderSelectionTests: XCTestCase {
         }
     }
 
+    func testAntigravityIsOptInByDefaultAndSurvivesFourProviderNormalizationAndMigration() throws {
+        try withDefaults { defaults in
+            defaults.set("codex", forKey: RunnerPreferences.usageProviderModeKey)
+            defaults.set(
+                UsageProviderMask.codex.rawValue | UsageProviderMask.grok.rawValue,
+                forKey: RunnerPreferences.usageEnabledProviderMaskKey
+            )
+            RunnerPreferences.migrateUsageProviderMode(defaults: defaults)
+
+            let migrated = RunnerPreferences.usageProviderSelection(defaults: defaults)
+            XCTAssertFalse(migrated.includesAntigravity)
+            XCTAssertEqual(migrated.enabled, [.codex, .grok])
+            XCTAssertEqual(migrated.main, .codex)
+
+            let withAntigravity = migrated.enabling(.antigravity).settingMain(.antigravity)
+            RunnerPreferences.setUsageProviderSelection(withAntigravity, defaults: defaults)
+            RunnerPreferences.migrateUsageProviderMode(defaults: defaults)
+            RunnerPreferences.migrateUsageProviderMode(defaults: defaults)
+
+            let reloaded = RunnerPreferences.usageProviderSelection(defaults: defaults)
+            XCTAssertEqual(reloaded, withAntigravity)
+            XCTAssertTrue(reloaded.includesAntigravity)
+            XCTAssertEqual(reloaded.main, .antigravity)
+            XCTAssertEqual(RunnerPreferences.usageProviderMode(defaults: defaults), .antigravity)
+
+            let onlyAntigravity = UsageProviderSelection(
+                enabled: .antigravity,
+                main: .antigravity,
+                detailGraphVisible: true
+            )
+            XCTAssertEqual(onlyAntigravity.disabling(.antigravity), onlyAntigravity)
+        }
+    }
+
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let suiteName = "UsageProviderSelectionTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

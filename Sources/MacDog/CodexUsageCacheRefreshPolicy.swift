@@ -42,3 +42,24 @@ enum GrokUsageCacheRefreshPolicy {
         mode != .claude && shouldRunLiveRefresh(for: selection)
     }
 }
+
+enum AntigravityUsageCacheRefreshPolicy {
+    static let requestTimeout: TimeInterval = 30
+    static let processTimeout: TimeInterval = 40
+    static let minimumRetryInterval: TimeInterval = 120
+
+    static func shouldRunLiveRefresh(for mode: UsageProviderMode) -> Bool {
+        mode == .antigravity
+    }
+
+    static func shouldRunLiveRefresh(for selection: UsageProviderSelection) -> Bool {
+        selection.includesAntigravity
+    }
+
+    static func shouldRunLiveRefresh(
+        for mode: UsageProviderMode,
+        selection: UsageProviderSelection
+    ) -> Bool {
+        mode != .claude && shouldRunLiveRefresh(for: selection)
+    }
+}

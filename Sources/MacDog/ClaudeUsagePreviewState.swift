@@ -5,6 +5,7 @@ enum UsageProviderMode: String, CaseIterable, Identifiable {
     case codex
     case grok
     case claude
+    case antigravity
 
     var id: String { rawValue }
 
@@ -13,6 +14,7 @@ enum UsageProviderMode: String, CaseIterable, Identifiable {
         case .codex: "Codex"
         case .grok: "Grok"
         case .claude: "Claude"
+        case .antigravity: "Antigravity"
         }
     }
 
@@ -24,9 +26,7 @@ enum UsageProviderMode: String, CaseIterable, Identifiable {
 
     var isVisibleInSettings: Bool {
         switch self {
-        case .codex, .grok:
-            true
-        case .claude:
+        case .codex, .grok, .claude, .antigravity:
             true
         }
     }
@@ -79,6 +79,24 @@ enum SelectedUsageSourcePolicy {
             return selection.includesGrok
         }
         return shouldLoadGrokCache(for: selection)
+    }
+
+    static func shouldLoadAntigravityCache(for mode: UsageProviderMode) -> Bool {
+        mode == .antigravity
+    }
+
+    static func shouldLoadAntigravityCache(for selection: UsageProviderSelection) -> Bool {
+        selection.includesAntigravity
+    }
+
+    static func shouldLoadAntigravityCache(
+        for mode: UsageProviderMode,
+        selection: UsageProviderSelection
+    ) -> Bool {
+        if mode == .claude {
+            return selection.includesAntigravity
+        }
+        return shouldLoadAntigravityCache(for: selection)
     }
 }
 

@@ -192,22 +192,28 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("활성 provider")
                 .font(.caption2.weight(.medium))
-            HStack(spacing: 14) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), alignment: .leading),
+                    GridItem(.flexible(), alignment: .leading)
+                ],
+                alignment: .leading,
+                spacing: 4
+            ) {
                 ForEach(UsageProviderMode.visibleCases) { mode in
                     settingsToggle(mode.label, isOn: enabledBinding(for: mode))
                         .disabled(usageSelection.isOnlyEnabled(mode))
                 }
             }
-            if usageSelection.showsMainPicker {
-                Picker("메인 provider", selection: mainBinding) {
-                    ForEach(usageSelection.enabledModes) { mode in
-                        Text(mode.label).tag(mode)
-                    }
+            Picker("메인 provider", selection: mainBinding) {
+                ForEach(usageSelection.enabledModes) { mode in
+                    Text(mode.label).tag(mode)
                 }
-                .pickerStyle(.menu)
-                .controlSize(.small)
-                .accessibilityIdentifier("usage-main-provider")
             }
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .disabled(!usageSelection.showsMainPicker)
+            .accessibilityIdentifier("usage-main-provider")
             settingsToggle("상세 그래프 표시", isOn: graphVisibleBinding)
             HStack(spacing: 14) {
                 settingsToggle("현재 잔여 사용량", isOn: $menuBarWeeklyRemainingVisible)

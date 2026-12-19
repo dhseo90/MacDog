@@ -161,4 +161,24 @@ final class UsageProviderWorkDiffTests: XCTestCase {
             .none
         )
     }
+
+    func testDisablingAntigravityCancelsOnlyAntigravityRefreshAndSynchronizesAgents() {
+        let withAntigravity = UsageProviderSelection(
+            enabled: [.codex, .antigravity],
+            main: .codex,
+            detailGraphVisible: true
+        )
+        let diff = UsageProviderWorkDiff.make(
+            previousMode: .codex,
+            previousSelection: withAntigravity,
+            currentMode: .codex,
+            currentSelection: codexOnly
+        )
+
+        XCTAssertFalse(diff.cancelNotifications)
+        XCTAssertFalse(diff.cancelCodexRefresh)
+        XCTAssertFalse(diff.cancelGrokRefresh)
+        XCTAssertTrue(diff.cancelAntigravityRefresh)
+        XCTAssertTrue(diff.synchronizeCacheAgents)
+    }
 }

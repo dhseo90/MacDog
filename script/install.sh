@@ -31,13 +31,15 @@ CACHE_PRIME_TIMEOUT_SECONDS=22
 WITH_HELPER=0
 HELPER_ONLY=0
 WITH_WIDGET=0
+WITH_AGY=0
+AGY_INSTALL_URL="https://antigravity.google/cli/install.sh"
 APP_VERSION="${MACDOG_APP_VERSION:-${MACDOG_RELEASE_VERSION:-}}"
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 XCRUN="/usr/bin/xcrun"
 
 usage() {
-  echo "usage: $0 [--dry-run] [--with-helper] [--helper-only] [--with-widget]"
+  echo "usage: $0 [--dry-run] [--with-helper] [--helper-only] [--with-widget] [--with-agy]"
   echo "requires MACDOG_APP_VERSION or MACDOG_RELEASE_VERSION"
 }
 
@@ -300,6 +302,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run|dry-run) MODE="dry-run" ;;
     --with-helper) WITH_HELPER=1 ;;
     --with-widget) WITH_WIDGET=1 ;;
+    --with-agy) WITH_AGY=1 ;;
     --helper-only)
       WITH_HELPER=1
       HELPER_ONLY=1
@@ -370,6 +373,11 @@ case "$MODE" in
     else
       echo "Privileged helper: skipped; pass --with-helper for dry-run plan"
     fi
+    if [[ "$WITH_AGY" == "1" ]]; then
+      echo "Antigravity CLI (agy): opt-in enabled via $AGY_INSTALL_URL"
+    else
+      echo "Antigravity CLI (agy): skipped by default; pass --with-agy to install it"
+    fi
     exit 0
     ;;
   *)
@@ -411,6 +419,14 @@ ln -s "$APP_CLI_DEST" "$CLI_DEST"
 
 if [[ "$WITH_HELPER" == "1" ]]; then
   install_privileged_helper "$APP_DEST"
+fi
+
+if [[ "$WITH_AGY" == "1" ]]; then
+  if [[ -x "$HOME/.local/bin/agy" ]] || command -v agy >/dev/null 2>&1; then
+    echo "Antigravity CLI (agy): already installed"
+  else
+    /usr/bin/curl -fsSL "$AGY_INSTALL_URL" | /bin/bash
+  fi
 fi
 
 cat >"$CACHE_PLIST" <<PLIST
@@ -482,4 +498,7 @@ if [[ "$WITH_WIDGET" == "1" ]]; then
   echo "Widget extension: installed opt-in"
 else
   echo "Widget extension: not installed"
+fi
+if [[ "$WITH_AGY" == "1" ]]; then
+  echo "Antigravity CLI (agy): installed opt-in (run 'agy' in Terminal to sign in)"
 fi

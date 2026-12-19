@@ -44,4 +44,12 @@ reject_text_match \
 /usr/bin/grep -Eq 'ClaudeUsageCacheStore' "$APP_SOURCE/MenuBarController.swift" \
   || die "menu bar app must load Claude usage from the dedicated sanitized cache"
 
+reject_text_match \
+  'oauth_creds\.json|google_accounts\.json|AntigravityCLIResolver|AntigravityUsageFetchService|ProcessAntigravityUsageCommandRunner' \
+  "$APP_SOURCE" \
+  "menu bar app must read sanitized Antigravity cache instead of running agy directly or touching Gemini auth files"
+
+/usr/bin/grep -Eq 'AntigravityUsageCacheStore' "$APP_SOURCE/MenuBarController.swift" \
+  || die "menu bar app must load Antigravity usage from the dedicated sanitized cache"
+
 echo "App privacy boundary verification ok"

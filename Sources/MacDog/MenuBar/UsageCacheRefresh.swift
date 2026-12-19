@@ -24,6 +24,21 @@ struct UsageCacheRefreshCommand: Equatable, Sendable {
         )
     }
 
+    static func antigravityWriteCache(
+        antigravityUsageURL: URL,
+        requestTimeout: TimeInterval = AntigravityUsageCacheRefreshPolicy.requestTimeout
+    ) -> UsageCacheRefreshCommand {
+        UsageCacheRefreshCommand(
+            executableURL: antigravityUsageURL,
+            arguments: [
+                "status",
+                "--write-cache",
+                "--timeout",
+                String(Int(requestTimeout))
+            ]
+        )
+    }
+
     init(
         codexUsageURL: URL,
         widgetBundled: Bool,
@@ -69,6 +84,17 @@ enum UsageCacheRefreshBundleLocator {
             .appendingPathComponent("Contents", isDirectory: true)
             .appendingPathComponent("MacOS", isDirectory: true)
             .appendingPathComponent("macdog-grok-usage")
+        return fileManager.isExecutableFile(atPath: url.path) ? url : nil
+    }
+
+    static func bundledAntigravityUsageURL(
+        bundleURL: URL = Bundle.main.bundleURL,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        let url = bundleURL
+            .appendingPathComponent("Contents", isDirectory: true)
+            .appendingPathComponent("MacOS", isDirectory: true)
+            .appendingPathComponent("macdog-antigravity-usage")
         return fileManager.isExecutableFile(atPath: url.path) ? url : nil
     }
 
