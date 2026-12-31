@@ -79,7 +79,7 @@ v1.9.6은 2번 탭(`활성 자원`)의 내장 SSD `저장 용량` 칸에서 `"�
 | v1.9.3 | Codex 잔여 크레딧 | GitHub Release 공개. 1번 탭은 초기화권과 잔여 크레딧을 나누고, 없는 항목은 숨기며, 빈 높이는 주간 그래프만 늘림 | Finder 설치본 1.9.3과 final-state 확인 |
 | v1.9.4 | Claude 조회 분기와 Grok 주간 잔여 복구 | Grok 주간 percent 채택과 게이지 유지 완료. Claude는 설정 체크 기본 꺼짐으로 공통 게이지와 주간 그래프에 들어감. 절차는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md) | Claude live event는 계정 없음으로 닫음. 57시간 billing 원문은 없음. 공개 DMG 재설치와 final-state는 공개 후 |
 | v1.9.5 | Antigravity 사용량 추가 | `agy usage --json` 파서·캐시·공용 주간 히스토리, `macdog-antigravity-usage` writer, 공통 게이지(비메인 5시간·메인 `내부 풀`·`미사용` 표기)·그래프 자동 확장·알림·`install.sh --with-agy` 구현 및 전체 `swift test`/Debug 빌드/라이브 캐시/로컬 DMG GUI 확인 완료. 설계는 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md), 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md) | 릴리즈 완료 |
-| v1.9.6 | 2번 탭 Thunderbolt/USB4 외장 S.M.A.R.T. 저장소 | IOKit 네이티브 NVMe/ATA S.M.A.R.T. 브릿지 및 파서, 다중 장치 경고 우선 선별(`+N`), 2번 탭 조건부 스크롤(내장 SSD 전용 시 비스크롤 고정)·외장 1칸 UI·안전한 추출(Eject) 버튼, `ExternalSmartStorageTests` 및 전체 `swift test`/Xcode Debug 빌드 완료 | 실제 Thunderbolt/USB4 외장 장치 GUI 확인 및 공개 릴리즈 절차 |
+| v1.9.6 | 2번 탭 내장·외장 S.M.A.R.T. 저장소 | IOKit 네이티브 내장·외장 NVMe/ATA S.M.A.R.T. 브릿지 및 파서, 내장 `"홈 볼륨 기준"` 제거 및 S.M.A.R.T. 요약 표시, 다중 외장 경고 우선 선별(`+N`), 2번 탭 조건부 스크롤(내장 SSD 전용 시 비스크롤 고정)·내장 아래 외장 1칸 UI·안전한 추출(Eject) 버튼, `ExternalSmartStorageTests` 및 전체 `swift test`/Xcode Debug 빌드/로컬 DMG 패키징 완료. 절차는 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md) | PR/CI/merge, signed tag, Draft/Publish, 공개 DMG 재설치와 final-state는 공개 절차에서 진행 |
 
 ## v1.3.0: 알림 중심 사용량 인지와 탭별 UI 개선
 
@@ -971,15 +971,16 @@ Grok 거절 이유가 저장되지 않은 응답에 있고, Claude 선택이 게
 - 설정 체크는 기본 꺼짐이며, 미설치/미로그인 시 패널에서 터미널 설치·로그인 명령을 제공하고
   `script/install.sh --with-agy` opt-in 옵션을 지원합니다.
 
-## v1.9.6: 2번 탭 Thunderbolt/USB4 외장 S.M.A.R.T. 저장소
+## v1.9.6: 2번 탭 내장·외장 S.M.A.R.T. 저장소
 
 `v1.9.6`은 2번 탭(`활성 자원`)에 추가 드라이버나 외부 도구 없이 macOS `IOKit` 네이티브
-S.M.A.R.T. 인터페이스가 열리는 외장 저장소(Thunderbolt / USB4 PCIe NVMe 또는 Thunderbolt-to-SATA)
-1칸을 추가합니다.
+S.M.A.R.T. 인터페이스를 활용해 내장 SSD S.M.A.R.T. 요약과 Thunderbolt / USB4 외장 S.M.A.R.T.
+저장소 1칸을 추가합니다. 릴리즈 절차와 검증 기록은 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md)에 둡니다.
 
-- 일반 USB Mass Storage 브릿지나 내부 디스크는 제외하며, 결측 센서 값은 0으로 합성하지 않고 생략합니다.
+- 내장 SSD `저장 용량` 칸에서 `"홈 볼륨 기준"` 문구를 제거하고 내장 SSD S.M.A.R.T. 요약을 표시합니다.
+- 일반 USB Mass Storage 브릿지나 내부 디스크는 외장 대상에서 제외하며, 결측 센서 값은 0으로 합성하지 않고 생략합니다.
 - 내장 SSD만 있을 때(`externalSmartStorage == nil`)는 외장 칸을 숨기고 기존 비스크롤 고정(`313pt`)
-  레이아웃을 유지합니다. 외장 S.M.A.R.T. 장치가 감지될 때만 1칸을 표시하고 2번 탭 스크롤을 허용합니다.
+  레이아웃을 유지합니다. 외장 S.M.A.R.T. 장치가 감지될 때만 내장 `저장 용량` 바로 아래에 1칸을 표시하고 2번 탭 스크롤을 허용합니다.
 - 2대 이상 연결 시 S.M.A.R.T. 주의 장치를 우선 표시하고 `+N`으로 개수를 표기하며, 헤더 우측에서
   `NSWorkspace` 기반 안전한 추출(Eject)을 제공합니다.
 
