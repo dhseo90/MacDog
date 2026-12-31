@@ -25,11 +25,11 @@ v1.9.6은 2번 탭(`활성 자원`)의 내장 SSD `저장 용량` 칸에서 `"�
 요약을 표시하고, Thunderbolt/USB4 등 macOS 네이티브 S.M.A.R.T.를 지원하는 외장 저장소가 연결되었을 때에
 한해 내장 SSD 바로 아래에 외장 저장소 1칸(용량·S.M.A.R.T. 상태·온도·수명/불량섹터·안전한 추출 버튼)을
 표시하며 그때만 2번 탭 스크롤을 허용합니다. 내장 SSD만 있을 때는 기존 비스크롤 고정 레이아웃을 유지합니다.
-직전 공개 릴리즈는 `v1.9.5`이고, 현재 개발 대상은 `v1.9.6`입니다.
+직전 공개 릴리즈는 `v1.9.5`이고, 현재 공개 릴리즈는 `v1.9.6`입니다.
 기본 캐릭터는 `Codex Pup`이며, 클릭하면 현재 사용률, 남은 비율, reset 시각, 갱신 상태를
 보여줍니다.
 
-버전 번호의 minor 구간은 `0~9`까지만 사용합니다. 현재 개발 버전은 `v1.9.6`입니다.
+버전 번호의 minor 구간은 `0~9`까지만 사용합니다. 현재 최신 공개 버전은 `v1.9.6`입니다.
 
 현재 프로젝트 이름은 `MacDog`이며, Codex 사용량 모니터는 첫 번째 기능 모듈로 유지합니다. Mac 상태, 배터리 충전 제한, 덮개 닫힘 보호, 데스크톱 펫 기능은 같은 앱 안에서 다룹니다.
 메뉴바 러너, 데스크톱 펫, popover 탭 버튼 이미지는 같은 캐릭터 세트에서 파생합니다.
@@ -79,7 +79,7 @@ v1.9.6은 2번 탭(`활성 자원`)의 내장 SSD `저장 용량` 칸에서 `"�
 | v1.9.3 | Codex 잔여 크레딧 | GitHub Release 공개. 1번 탭은 초기화권과 잔여 크레딧을 나누고, 없는 항목은 숨기며, 빈 높이는 주간 그래프만 늘림 | Finder 설치본 1.9.3과 final-state 확인 |
 | v1.9.4 | Claude 조회 분기와 Grok 주간 잔여 복구 | Grok 주간 percent 채택과 게이지 유지 완료. Claude는 설정 체크 기본 꺼짐으로 공통 게이지와 주간 그래프에 들어감. 절차는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md) | Claude live event는 계정 없음으로 닫음. 57시간 billing 원문은 없음. 공개 DMG 재설치와 final-state는 공개 후 |
 | v1.9.5 | Antigravity 사용량 추가 | `agy usage --json` 파서·캐시·공용 주간 히스토리, `macdog-antigravity-usage` writer, 공통 게이지(비메인 5시간·메인 `내부 풀`·`미사용` 표기)·그래프 자동 확장·알림·`install.sh --with-agy` 구현 및 전체 `swift test`/Debug 빌드/라이브 캐시/로컬 DMG GUI 확인 완료. 설계는 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md), 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md) | 릴리즈 완료 |
-| v1.9.6 | 2번 탭 내장·외장 S.M.A.R.T. 저장소 | IOKit 네이티브 내장·외장 NVMe/ATA S.M.A.R.T. 브릿지 및 파서, 내장 `"홈 볼륨 기준"` 제거 및 S.M.A.R.T. 요약 표시, 다중 외장 경고 우선 선별(`+N`), 2번 탭 조건부 스크롤(내장 SSD 전용 시 비스크롤 고정)·내장 아래 외장 1칸 UI·안전한 추출(Eject) 버튼, `ExternalSmartStorageTests` 및 전체 `swift test`/Xcode Debug 빌드/로컬 DMG 패키징 완료. 절차는 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md) | PR/CI/merge, signed tag, Draft/Publish, 공개 DMG 재설치와 final-state는 공개 절차에서 진행 |
+| v1.9.6 | 2번 탭 내장·외장 S.M.A.R.T. 저장소 | PR #51 merge(`0083521`), signed tag `v1.9.6`(`Verified`), `Release Candidate`/`Draft Release`/Publish(`Latest`), 공개 DMG 재다운로드 checksum·`hdiutil verify`, 사용자 Finder 설치 후 `cleanup_release_smoke_state.sh --apply` 및 `verify_release_final_state.sh --version 1.9.6` 완료. 기록은 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md) | 후속 이슈 없음 |
 
 ## v1.3.0: 알림 중심 사용량 인지와 탭별 UI 개선
 
