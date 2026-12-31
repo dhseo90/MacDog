@@ -55,6 +55,22 @@ enum MacDogPopoverModule: String, CaseIterable, Identifiable {
             true
         }
     }
+
+    static func usesScrollableContent(
+        for module: MacDogPopoverModule,
+        systemMetrics: SystemMetricsSnapshot
+    ) -> Bool {
+        switch module {
+        case .codex:
+            true
+        case .mac:
+            systemMetrics.externalSmartStorage != nil
+        case .sleep, .battery:
+            false
+        case .settings:
+            true
+        }
+    }
 }
 
 enum MacDogPopoverLayout {

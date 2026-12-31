@@ -20,11 +20,15 @@ v1.9.4는 Claude 잔여량 조회를 공통 게이지의 세 번째 분기로 �
 거절 코드 하나로 비는 경로를 고칩니다.
 v1.9.5는 Google Antigravity(`agy usage --json`) 잔여량을 네 번째 visible provider(기본 꺼짐)로
 추가하고, 응답에 5시간 창이 있을 때만 표출하며 Antigravity 메인 카드 내부에 파트너 모델
-`내부 풀`을 구분 표시합니다. 직전 공개 릴리즈는 `v1.9.4`이고, 이번 공개 대상은 `v1.9.5`입니다.
+`내부 풀`을 구분 표시합니다.
+v1.9.6은 2번 탭(`활성 자원`)에 Thunderbolt/USB4 등 macOS 네이티브 S.M.A.R.T.를 지원하는
+외장 저장소가 연결되었을 때에 한해 외장 저장소 1칸(용량·S.M.A.R.T. 상태·온도·수명/불량섹터·
+안전한 추출 버튼)을 표시하고 그때만 2번 탭 스크롤을 허용합니다. 내장 SSD만 있을 때는 기존
+비스크롤 고정 레이아웃을 유지합니다. 직전 공개 릴리즈는 `v1.9.5`이고, 현재 개발 대상은 `v1.9.6`입니다.
 기본 캐릭터는 `Codex Pup`이며, 클릭하면 현재 사용률, 남은 비율, reset 시각, 갱신 상태를
 보여줍니다.
 
-버전 번호의 minor 구간은 `0~9`까지만 사용합니다. 현재 개발 버전은 `v1.9.5`입니다.
+버전 번호의 minor 구간은 `0~9`까지만 사용합니다. 현재 개발 버전은 `v1.9.6`입니다.
 
 현재 프로젝트 이름은 `MacDog`이며, Codex 사용량 모니터는 첫 번째 기능 모듈로 유지합니다. Mac 상태, 배터리 충전 제한, 덮개 닫힘 보호, 데스크톱 펫 기능은 같은 앱 안에서 다룹니다.
 메뉴바 러너, 데스크톱 펫, popover 탭 버튼 이미지는 같은 캐릭터 세트에서 파생합니다.
@@ -73,7 +77,8 @@ v1.9.5는 Google Antigravity(`agy usage --json`) 잔여량을 네 번째 visible
 | v1.9.2 | 메뉴바 잔여율 glance polish, uninstall history 보존, Codex CLI 경로 복구 | 메뉴바 glance와 uninstall history는 GitHub Release publish·Finder 재설치·그래프 보존 완료. CLI 경로 복구는 같은 버전 재릴리즈로 진행 중 | Mac/Sleep/Battery 탭 직접 조작 미수행. CLI 재릴리즈의 설치본 교체는 아직 |
 | v1.9.3 | Codex 잔여 크레딧 | GitHub Release 공개. 1번 탭은 초기화권과 잔여 크레딧을 나누고, 없는 항목은 숨기며, 빈 높이는 주간 그래프만 늘림 | Finder 설치본 1.9.3과 final-state 확인 |
 | v1.9.4 | Claude 조회 분기와 Grok 주간 잔여 복구 | Grok 주간 percent 채택과 게이지 유지 완료. Claude는 설정 체크 기본 꺼짐으로 공통 게이지와 주간 그래프에 들어감. 절차는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md) | Claude live event는 계정 없음으로 닫음. 57시간 billing 원문은 없음. 공개 DMG 재설치와 final-state는 공개 후 |
-| v1.9.5 | Antigravity 사용량 추가 | `agy usage --json` 파서·캐시·공용 주간 히스토리, `macdog-antigravity-usage` writer, 공통 게이지(비메인 5시간·메인 `내부 풀`·`미사용` 표기)·그래프 자동 확장·알림·`install.sh --with-agy` 구현 및 전체 `swift test`/Debug 빌드/라이브 캐시/로컬 DMG GUI 확인 완료. 설계는 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md), 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md) | PR/CI/merge, signed tag, Draft/Publish, 공개 DMG 재설치와 final-state는 공개 절차에서 진행 |
+| v1.9.5 | Antigravity 사용량 추가 | `agy usage --json` 파서·캐시·공용 주간 히스토리, `macdog-antigravity-usage` writer, 공통 게이지(비메인 5시간·메인 `내부 풀`·`미사용` 표기)·그래프 자동 확장·알림·`install.sh --with-agy` 구현 및 전체 `swift test`/Debug 빌드/라이브 캐시/로컬 DMG GUI 확인 완료. 설계는 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md), 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md) | 릴리즈 완료 |
+| v1.9.6 | 2번 탭 Thunderbolt/USB4 외장 S.M.A.R.T. 저장소 | IOKit 네이티브 NVMe/ATA S.M.A.R.T. 브릿지 및 파서, 다중 장치 경고 우선 선별(`+N`), 2번 탭 조건부 스크롤(내장 SSD 전용 시 비스크롤 고정)·외장 1칸 UI·안전한 추출(Eject) 버튼, `ExternalSmartStorageTests` 및 전체 `swift test`/Xcode Debug 빌드 완료 | 실제 Thunderbolt/USB4 외장 장치 GUI 확인 및 공개 릴리즈 절차 |
 
 ## v1.3.0: 알림 중심 사용량 인지와 탭별 UI 개선
 
@@ -964,6 +969,18 @@ Grok 거절 이유가 저장되지 않은 응답에 있고, Claude 선택이 게
   `WeeklyRemainingHistoryBlock`에 직접 바인딩합니다.
 - 설정 체크는 기본 꺼짐이며, 미설치/미로그인 시 패널에서 터미널 설치·로그인 명령을 제공하고
   `script/install.sh --with-agy` opt-in 옵션을 지원합니다.
+
+## v1.9.6: 2번 탭 Thunderbolt/USB4 외장 S.M.A.R.T. 저장소
+
+`v1.9.6`은 2번 탭(`활성 자원`)에 추가 드라이버나 외부 도구 없이 macOS `IOKit` 네이티브
+S.M.A.R.T. 인터페이스가 열리는 외장 저장소(Thunderbolt / USB4 PCIe NVMe 또는 Thunderbolt-to-SATA)
+1칸을 추가합니다.
+
+- 일반 USB Mass Storage 브릿지나 내부 디스크는 제외하며, 결측 센서 값은 0으로 합성하지 않고 생략합니다.
+- 내장 SSD만 있을 때(`externalSmartStorage == nil`)는 외장 칸을 숨기고 기존 비스크롤 고정(`313pt`)
+  레이아웃을 유지합니다. 외장 S.M.A.R.T. 장치가 감지될 때만 1칸을 표시하고 2번 탭 스크롤을 허용합니다.
+- 2대 이상 연결 시 S.M.A.R.T. 주의 장치를 우선 표시하고 `+N`으로 개수를 표기하며, 헤더 우측에서
+  `NSWorkspace` 기반 안전한 추출(Eject)을 제공합니다.
 
 ## RunCat UI 참고 방향
 

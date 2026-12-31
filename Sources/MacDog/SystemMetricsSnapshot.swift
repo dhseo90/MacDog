@@ -18,7 +18,8 @@ struct SystemMetricsSnapshot: Equatable {
         localIPAddress: nil,
         cpuBreakdown: nil,
         battery: .unavailable,
-        chargeLimitSupport: .unavailable
+        chargeLimitSupport: .unavailable,
+        externalSmartStorage: nil
     )
 
     let capturedAt: Date
@@ -37,6 +38,45 @@ struct SystemMetricsSnapshot: Equatable {
     let cpuBreakdown: CPUUsageBreakdown?
     let battery: BatteryStatusSnapshot
     let chargeLimitSupport: ChargeLimitSupportSnapshot
+    let externalSmartStorage: ExternalSmartStorageSnapshot?
+
+    init(
+        capturedAt: Date,
+        cpuLoadPercent: Double?,
+        memoryUsedPercent: Double?,
+        memoryDetails: MemoryDetailsSnapshot?,
+        diskUsedPercent: Double?,
+        diskDetails: DiskDetailsSnapshot?,
+        networkReceivedBytes: UInt64?,
+        networkSentBytes: UInt64?,
+        networkReceivedRateBytesPerSecond: Double?,
+        networkSentRateBytesPerSecond: Double?,
+        activeInterfaceCount: Int,
+        primaryNetworkInterfaceName: String?,
+        localIPAddress: String?,
+        cpuBreakdown: CPUUsageBreakdown?,
+        battery: BatteryStatusSnapshot,
+        chargeLimitSupport: ChargeLimitSupportSnapshot,
+        externalSmartStorage: ExternalSmartStorageSnapshot? = nil
+    ) {
+        self.capturedAt = capturedAt
+        self.cpuLoadPercent = cpuLoadPercent
+        self.memoryUsedPercent = memoryUsedPercent
+        self.memoryDetails = memoryDetails
+        self.diskUsedPercent = diskUsedPercent
+        self.diskDetails = diskDetails
+        self.networkReceivedBytes = networkReceivedBytes
+        self.networkSentBytes = networkSentBytes
+        self.networkReceivedRateBytesPerSecond = networkReceivedRateBytesPerSecond
+        self.networkSentRateBytesPerSecond = networkSentRateBytesPerSecond
+        self.activeInterfaceCount = activeInterfaceCount
+        self.primaryNetworkInterfaceName = primaryNetworkInterfaceName
+        self.localIPAddress = localIPAddress
+        self.cpuBreakdown = cpuBreakdown
+        self.battery = battery
+        self.chargeLimitSupport = chargeLimitSupport
+        self.externalSmartStorage = externalSmartStorage
+    }
 
     static func capture() -> SystemMetricsSnapshot {
         let network = networkUsage()
@@ -58,7 +98,8 @@ struct SystemMetricsSnapshot: Equatable {
             localIPAddress: network?.localIPAddress,
             cpuBreakdown: cpuBreakdown(),
             battery: BatteryStatusSnapshot.capture(),
-            chargeLimitSupport: ChargeLimitSupportSnapshot.capture()
+            chargeLimitSupport: ChargeLimitSupportSnapshot.capture(),
+            externalSmartStorage: ExternalSmartStorageSnapshot.capture()
         )
     }
 
