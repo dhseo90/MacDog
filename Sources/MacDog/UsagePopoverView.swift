@@ -135,7 +135,10 @@ struct UsagePopoverView: View {
     }
 
     private var usesScrollableSelectedContent: Bool {
-        selectedModule.usesScrollableContent || selectedModule == .codex
+        MacDogPopoverModule.usesScrollableContent(
+            for: selectedModule,
+            systemMetrics: state.systemMetrics
+        )
     }
 
     @ViewBuilder
@@ -146,7 +149,8 @@ struct UsagePopoverView: View {
         case .mac:
             MacResourcesPanel(
                 snapshot: state.systemMetrics,
-                history: state.systemMetricsHistory
+                history: state.systemMetricsHistory,
+                onDidEjectExternalVolume: onPreferencesChanged
             )
         case .sleep:
             SleepPreventionPanel(

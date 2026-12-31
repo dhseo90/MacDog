@@ -10,6 +10,8 @@
 published `v1.9.0`은 provider를 하나만 고릅니다. `1.9.4`는 Claude 체크를 다시 넣습니다.
 `1.9.5`는 Google Antigravity(`agy`) 체크를 네 번째 provider로 추가합니다.
 기본값은 꺼짐이고, 기존 Codex/Grok/Claude 선택은 유지합니다.
+`1.9.6`은 2번 탭(`활성 자원`)의 내장 SSD S.M.A.R.T. 요약과 Thunderbolt/USB4 외장 S.M.A.R.T.
+저장소 1칸(안전한 추출 포함, 외장 감지 시에만 2번 탭 스크롤 허용)을 추가합니다.
 
 ## 설치
 
@@ -76,7 +78,7 @@ v1.9.4 demo snapshot입니다. 값은 환경마다 다릅니다. 팝오버는 �
 | --- | --- |
 | 메뉴바 | 메인 provider 사용량으로 러너 속도. `현재 잔여 사용량`이 켜져 있으면 주간 잔여 숫자, `% 표기`로 `%` |
 | 사용량 | 활성 provider 게이지 카드. 메인의 주간 그래프, Codex 초기화권·잔여 크레딧 또는 Grok pace |
-| 활성 자원 | CPU, 메모리, 저장, 네트워크 |
+| 활성 자원 | CPU, 메모리, 저장(내장·외장 S.M.A.R.T.), 네트워크 |
 | 잠들지 않기 | 끔 / 시간 / 상태 기준 |
 | 배터리 | Apple silicon native Charge Limit 80–100% |
 | 설정 | Codex/Grok/Claude/Antigravity 체크, 메인, 상세 그래프, 현재 잔여 사용량, `% 표기`, 날짜 기준, 알림, 로그인, 펫 |
@@ -128,7 +130,8 @@ GitHub Releases Latest: `v1.9.4`. 공개본 검증 예는
 [v1.8.0](https://github.com/dhseo90/MacDog/releases/tag/v1.8.0)
 (`14d716a88ea10a77344a4f9aa3651c23b1160f8c`)입니다.
 
-이번 개발 대상(`v1.9.5`) 증거와 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
+이번 개발 대상(`v1.9.6`) 증거와 절차는 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md)입니다.
+직전 버전(`v1.9.5`) 증거와 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
 계약은 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md)입니다.
 직전 공개본 증거는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md),
 계약은 [Docs/V194ClaudeLookupAndGrokWeekly.md](Docs/V194ClaudeLookupAndGrokWeekly.md)입니다.
@@ -155,7 +158,8 @@ Apple Developer 계정이 필요한 기능명은 나열하지 않습니다.
 | [Docs/ReleasePackaging.md](Docs/ReleasePackaging.md) | DMG와 릴리즈 흐름 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | PR |
 
-버전 기록: [V195](Docs/V195AntigravityUsage.md) ·
+버전 기록: [V196ReleaseReadiness](Docs/V196ReleaseReadiness.md) ·
+[V195](Docs/V195AntigravityUsage.md) ·
 [V195ReleaseReadiness](Docs/V195ReleaseReadiness.md) ·
 [V194](Docs/V194ClaudeLookupAndGrokWeekly.md) ·
 [V194ReleaseReadiness](Docs/V194ReleaseReadiness.md) ·

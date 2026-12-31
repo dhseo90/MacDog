@@ -1,8 +1,13 @@
+import AppKit
 import SwiftUI
 
 struct MacResourcesPanel: View {
     let snapshot: SystemMetricsSnapshot
     let history: SystemMetricsHistory
+    var onEjectExternalVolume: @MainActor (URL) -> Bool = Self.defaultEjectExternalVolume
+    var onDidEjectExternalVolume: () -> Void = {}
+
+    @State private var ejectFeedbackMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacResourcesPanelLayout.verticalSpacing) {
@@ -33,12 +38,20 @@ struct MacResourcesPanel: View {
                 title: "저장 용량",
                 systemImage: "internaldrive",
                 value: snapshot.diskSummary,
-                details: [
-                    snapshot.diskDetailSummary,
-                    "홈 볼륨 기준"
-                ],
+                details: internalStorageDetails,
                 progress: snapshot.diskUsedPercent.map { Self.progress($0) }
             )
+            if let externalStorage = snapshot.externalSmartStorage {
+                Divider()
+                ExternalSmartStorageBlock(
+                    storage: externalStorage,
+                    progress: Self.progress(externalStorage.primary.usedPercent),
+                    ejectFeedbackMessage: ejectFeedbackMessage,
+                    onEject: {
+                        eject(externalStorage.primary.volumeURL)
+                    }
+                )
+            }
             Divider()
             CompactResourceMetricBlock(
                 title: "네트워크",
@@ -51,6 +64,32 @@ struct MacResourcesPanel: View {
                 ],
                 progress: nil
             )
+        }
+    }
+
+    private var internalStorageDetails: [String] {
+        var lines = [snapshot.diskDetailSummary]
+        if let internalSmart = snapshot.internalSmart {
+            lines.append(internalSmart.summaryLine)
+        }
+        return lines
+    }
+
+    private func eject(_ volumeURL: URL) {
+        if onEjectExternalVolume(volumeURL) {
+            ejectFeedbackMessage = nil
+            onDidEjectExternalVolume()
+        } else {
+            ejectFeedbackMessage = "추출 실패 · 사용 중인 볼륨"
+        }
+    }
+
+    private static func defaultEjectExternalVolume(_ url: URL) -> Bool {
+        do {
+            try NSWorkspace.shared.unmountAndEjectDevice(at: url)
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -148,6 +187,73 @@ private struct CompactResourceMetricBlock: View {
                         .tint(.accentColor)
                         .padding(.top, 1)
                 }
+            }
+        }
+    }
+}
+
+private struct ExternalSmartStorageBlock: View {
+    let storage: ExternalSmartStorageSnapshot
+    let progress: Double
+    let ejectFeedbackMessage: String?
+    let onEject: () -> Void
+
+    private var isWarning: Bool {
+        storage.primary.smart.healthStatus == .warning
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "externaldrive.connected.to.line.below")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(isWarning ? .orange : .secondary)
+                .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .center, spacing: 5) {
+                    Text("외장 저장소")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(storage.usageSummary)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 4)
+                    Button(action: onEject) {
+                        Image(systemName: "eject.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("안전하게 추출")
+                    .accessibilityLabel("외장 저장소 안전하게 추출")
+                }
+
+                Text(storage.capacitySummary)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+
+                Text(storage.primary.smart.summaryLine)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(isWarning ? .orange : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+
+                if let ejectFeedbackMessage {
+                    Text(ejectFeedbackMessage)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                }
+
+                ProgressView(value: progress)
+                    .controlSize(.mini)
+                    .tint(isWarning ? .orange : .accentColor)
+                    .padding(.top, 1)
             }
         }
     }
