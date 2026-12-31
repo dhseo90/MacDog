@@ -15,8 +15,8 @@ published `v1.9.0`은 provider를 하나만 고릅니다. `1.9.4`는 Claude 체�
 
 ## 설치
 
-현재 GitHub Release는 [v1.9.4](https://github.com/dhseo90/MacDog/releases/tag/v1.9.4)입니다.
-[MacDog-1.9.4.dmg](https://github.com/dhseo90/MacDog/releases/download/v1.9.4/MacDog-1.9.4.dmg)를 받아 Finder에서
+현재 GitHub Release는 [v1.9.6](https://github.com/dhseo90/MacDog/releases/tag/v1.9.6)입니다.
+[MacDog-1.9.6.dmg](https://github.com/dhseo90/MacDog/releases/download/v1.9.6/MacDog-1.9.6.dmg)를 받아 Finder에서
 `MacDog.app`을 `Applications`로 드래그한 뒤 실행합니다.
 
 Codex 1번 탭은 잔여 크레딧이 있을 때만 초기화권 아래에 그 잔액을 보여 줍니다.
@@ -107,8 +107,8 @@ Codex 원천은 app-server `account/rateLimits/read`입니다. 주간 history는
 ## 개발
 
 ```sh
-MACDOG_APP_VERSION=1.9.4 ./script/check.sh --no-run
-MACDOG_APP_VERSION=1.9.4 ./script/build_and_run.sh
+MACDOG_APP_VERSION=1.9.6 ./script/check.sh --no-run
+MACDOG_APP_VERSION=1.9.6 ./script/build_and_run.sh
 ```
 
 명령 전체는 [Docs/Scripts.md](Docs/Scripts.md), 로컬 설치는
@@ -116,11 +116,16 @@ MACDOG_APP_VERSION=1.9.4 ./script/build_and_run.sh
 
 ## 현재 릴리즈
 
-GitHub Releases Latest: `v1.9.4`. 공개본 검증 예는
-`MACDOG_APP_VERSION=1.9.4 ./script/check.sh --no-run`입니다. 직전 공개본 `v1.9.3`의
-코드 merge head는 `7207bc96f52505c0f4151cfc077e2fd979671fed`입니다.
+GitHub Releases Latest: `v1.9.6` (`00835210b92fa4682c304b65db8cea0569a5da68`). 공개본 검증 예는
+`MACDOG_APP_VERSION=1.9.6 ./script/check.sh --no-run`입니다.
 
 이전 공개본은
+[v1.9.5](https://github.com/dhseo90/MacDog/releases/tag/v1.9.5)
+(`b565cd1f401ba7bc8bacb420a33547a533e04833`),
+[v1.9.4](https://github.com/dhseo90/MacDog/releases/tag/v1.9.4)
+(`8e6d8fa6a40a89b4b9b15861634b337b441d3ab4`),
+[v1.9.3](https://github.com/dhseo90/MacDog/releases/tag/v1.9.3)
+(`7207bc96f52505c0f4151cfc077e2fd979671fed`),
 [v1.9.2](https://github.com/dhseo90/MacDog/releases/tag/v1.9.2)
 (`3756b1abc4306add7ab77aa106b3952e6043f1ab`),
 [v1.9.1](https://github.com/dhseo90/MacDog/releases/tag/v1.9.1)
@@ -130,10 +135,10 @@ GitHub Releases Latest: `v1.9.4`. 공개본 검증 예는
 [v1.8.0](https://github.com/dhseo90/MacDog/releases/tag/v1.8.0)
 (`14d716a88ea10a77344a4f9aa3651c23b1160f8c`)입니다.
 
-이번 개발 대상(`v1.9.6`) 증거와 절차는 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md)입니다.
-직전 버전(`v1.9.5`) 증거와 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
+현재 공개본(`v1.9.6`) 증거와 절차는 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md)입니다.
+직전 공개본(`v1.9.5`) 증거와 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
 계약은 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md)입니다.
-직전 공개본 증거는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md),
+v1.9.4 기록은 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md),
 계약은 [Docs/V194ClaudeLookupAndGrokWeekly.md](Docs/V194ClaudeLookupAndGrokWeekly.md)입니다.
 v1.9.3 기록은 [Docs/V193ReleaseReadiness.md](Docs/V193ReleaseReadiness.md)와
 [Docs/V193CodexRemainingCredits.md](Docs/V193CodexRemainingCredits.md)입니다.

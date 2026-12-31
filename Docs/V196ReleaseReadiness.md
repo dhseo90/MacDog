@@ -1,6 +1,6 @@
 # v1.9.6 릴리즈 준비
 
-상태: v1.9.6 공개 순서. 공개 증거는 GitHub Release asset과 signed tag verification이다.
+상태: v1.9.6 공개 완료 (`Latest`). 공개 증거는 GitHub Release asset과 signed tag verification이다.
 작성일: 2026-12-31
 대상 버전: `1.9.6`
 기준 브랜치: `v1.9.6`
@@ -81,6 +81,22 @@ Finder drag-and-drop을 보지 못했으면 설치 smoke는 `미수행`이다.
   및 내장 Apple Silicon NVMe SSD(`APPLE SSD AP0512Z`) `NVMe SMART Capable` 확인 및 피드백 반영
 
 이 항목은 공개 DMG 재설치와 `verify_release_final_state.sh --version 1.9.6`을 대신하지 않는다.
+
+## 공개 및 종료 검증 기록
+
+2026-12-31 ~ 2027-01-01 `v1.9.6` 공개 및 종료 검증 결과:
+
+- PR: [#51](https://github.com/dhseo90/MacDog/pull/51) (`CI/static-gates` ✓, `Public Repo Guardrails/guardrails` ✓, admin bypass merge)
+- Release Head (`origin/main`): `00835210b92fa4682c304b65db8cea0569a5da68`
+- Signed Annotated Tag: `v1.9.6` (`d52d77ecc0b0f1e8f74fa8474ada15e107f76348`, GitHub API `verified=true`, `reason=valid`)
+- Workflows: `Release Candidate` (`52992914676`, rerun PASS), `Draft Release` (`52992919613`, PASS, Draft ID `505547336`)
+- Published Release: [v1.9.6](https://github.com/dhseo90/MacDog/releases/tag/v1.9.6) (`isDraft=false`, `isPrerelease=false`, `Latest = v1.9.6`)
+- Published DMG (`MacDog-1.9.6.dmg`, 5,808,707 bytes) SHA-256:
+  `b90ccc7c8a0cf7df8e5cfd5b92f9c9df0dced9b45f3b5645a8e4efb63644118e` (`shasum -a 256 -c` OK, `hdiutil verify` VALID)
+- 설치 및 정리: 공개 DMG를 Finder로 열어 사용자 drag-and-drop 설치 후
+  `./script/cleanup_release_smoke_state.sh --apply` 및 `./script/verify_release_final_state.sh --version 1.9.6`
+  (`Release final state ok`) 완료
+- 브랜치 정리: `v1.9.6` 로컬/원격 브랜치 및 `v1.9.2` 로컬 브랜치 삭제 완료(`main`만 유지)
 
 ## 브랜치 정리
 
