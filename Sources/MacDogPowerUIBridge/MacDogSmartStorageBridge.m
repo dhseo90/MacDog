@@ -214,3 +214,85 @@ BOOL MDReadExternalSmartForBSDName(NSString *bsdName, MDExternalSmartRawReading 
 
     return success;
 }
+
+BOOL MDReadInternalSmartForBSDName(NSString *bsdName, MDExternalSmartRawReading *outReading) {
+    if (bsdName.length == 0 || outReading == NULL) {
+        return NO;
+    }
+
+    CFMutableDictionaryRef matching = IOBSDNameMatching(kIOMainPortDefault, 0, bsdName.UTF8String);
+    if (!matching) {
+        return NO;
+    }
+
+    io_service_t current = IOServiceGetMatchingService(kIOMainPortDefault, matching);
+    if (current == IO_OBJECT_NULL) {
+        return NO;
+    }
+
+    BOOL sawExternal = NO;
+    io_service_t nvmeSmartNode = IO_OBJECT_NULL;
+    io_service_t ataSmartNode = IO_OBJECT_NULL;
+
+    for (int depth = 0; depth < 32 && current != IO_OBJECT_NULL; depth++) {
+        CFTypeRef protoRef = IORegistryEntryCreateCFProperty(
+            current,
+            CFSTR(kIOPropertyProtocolCharacteristicsKey),
+            kCFAllocatorDefault,
+            0
+        );
+        if (protoRef) {
+            if (CFGetTypeID(protoRef) == CFDictionaryGetTypeID()) {
+                NSDictionary *proto = (__bridge NSDictionary *)protoRef;
+                NSString *location = proto[@kIOPropertyPhysicalInterconnectLocationKey];
+                if ([location isKindOfClass:[NSString class]] &&
+                    [location isEqualToString:@kIOPropertyExternalKey]) {
+                    sawExternal = YES;
+                }
+            }
+            CFRelease(protoRef);
+        }
+        if (sawExternal) {
+            IOObjectRelease(current);
+            break;
+        }
+
+        if (nvmeSmartNode == IO_OBJECT_NULL &&
+            MDEntryHasBooleanProperty(current, CFSTR(kIOPropertyNVMeSMARTCapableKey))) {
+            IOObjectRetain(current);
+            nvmeSmartNode = current;
+        }
+        if (ataSmartNode == IO_OBJECT_NULL &&
+            MDEntryHasBooleanProperty(current, CFSTR(kIOPropertySMARTCapableKey))) {
+            IOObjectRetain(current);
+            ataSmartNode = current;
+        }
+
+        io_registry_entry_t parent = IO_OBJECT_NULL;
+        kern_return_t kr = IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent);
+        IOObjectRelease(current);
+        if (kr != KERN_SUCCESS || parent == IO_OBJECT_NULL) {
+            break;
+        }
+        current = parent;
+    }
+
+    BOOL success = NO;
+    if (!sawExternal) {
+        if (nvmeSmartNode != IO_OBJECT_NULL) {
+            success = MDReadNVMeSmartFromService(nvmeSmartNode, outReading);
+        }
+        if (!success && ataSmartNode != IO_OBJECT_NULL) {
+            success = MDReadATASmartFromService(ataSmartNode, outReading);
+        }
+    }
+
+    if (nvmeSmartNode != IO_OBJECT_NULL) {
+        IOObjectRelease(nvmeSmartNode);
+    }
+    if (ataSmartNode != IO_OBJECT_NULL) {
+        IOObjectRelease(ataSmartNode);
+    }
+
+    return success;
+}

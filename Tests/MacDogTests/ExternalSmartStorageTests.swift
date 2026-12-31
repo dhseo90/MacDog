@@ -112,7 +112,33 @@ final class ExternalSmartStorageTests: XCTestCase {
     }
 
     func testMacResourcesTabScrollsOnlyWhenExternalSmartStorageIsPresent() {
-        let internalOnly = SystemMetricsSnapshot.unavailable
+        let internalOnly = SystemMetricsSnapshot(
+            capturedAt: Date(),
+            cpuLoadPercent: 20,
+            memoryUsedPercent: 50,
+            memoryDetails: nil,
+            diskUsedPercent: 60,
+            diskDetails: nil,
+            networkReceivedBytes: nil,
+            networkSentBytes: nil,
+            networkReceivedRateBytesPerSecond: nil,
+            networkSentRateBytesPerSecond: nil,
+            activeInterfaceCount: 1,
+            primaryNetworkInterfaceName: "en0",
+            localIPAddress: "127.0.0.1",
+            cpuBreakdown: nil,
+            battery: .unavailable,
+            chargeLimitSupport: .unavailable,
+            internalSmart: ExternalSmartMetrics(
+                driveProtocol: .nvme,
+                healthStatus: .healthy,
+                temperatureCelsius: 35,
+                remainingLifePercent: 99,
+                badSectorCount: nil
+            ),
+            externalSmartStorage: nil
+        )
+        XCTAssertEqual(internalOnly.internalSmart?.summaryLine, "S.M.A.R.T. 정상 · 35°C · 수명 99%")
         XCTAssertFalse(
             MacDogPopoverModule.usesScrollableContent(for: .mac, systemMetrics: internalOnly)
         )

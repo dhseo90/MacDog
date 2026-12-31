@@ -21,5 +21,6 @@ typedef struct {
 } MDExternalSmartRawReading;
 
 FOUNDATION_EXPORT BOOL MDReadExternalSmartForBSDName(NSString *bsdName, MDExternalSmartRawReading *outReading);
+FOUNDATION_EXPORT BOOL MDReadInternalSmartForBSDName(NSString *bsdName, MDExternalSmartRawReading *outReading);
 
 NS_ASSUME_NONNULL_END

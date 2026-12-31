@@ -205,22 +205,7 @@ struct ExternalSmartStorageSnapshot: Equatable, Sendable {
             var rawReading = MDExternalSmartRawReading()
             guard MDReadExternalSmartForBSDName(bsdName, &rawReading) else { continue }
 
-            let rawLength = min(Int(rawReading.rawDataLength), 512)
-            let rawData = withUnsafeBytes(of: rawReading.rawData) { buffer in
-                Data(buffer.prefix(rawLength))
-            }
-
-            let parsedSmart: ExternalSmartMetrics?
-            switch rawReading.protocol {
-            case .nvMe:
-                parsedSmart = parseNVMeSmartData(rawData)
-            case .ATA:
-                parsedSmart = parseATASmartData(rawData, thresholdExceeded: rawReading.ataThresholdExceeded.boolValue)
-            case .none:
-                parsedSmart = nil
-            @unknown default:
-                parsedSmart = nil
-            }
+            let parsedSmart = parseRawReading(rawReading)
             guard let parsedSmart else { continue }
 
             guard let totalCapacity = values.volumeTotalCapacity, totalCapacity > 0 else { continue }
@@ -251,6 +236,35 @@ struct ExternalSmartStorageSnapshot: Equatable, Sendable {
         }
 
         return selectPrimary(from: detected)
+    }
+
+    static func captureInternal(forPath path: String = NSHomeDirectory()) -> ExternalSmartMetrics? {
+        guard let bsdName = bsdName(forVolumeURL: URL(fileURLWithPath: path)) else {
+            return nil
+        }
+        var rawReading = MDExternalSmartRawReading()
+        guard MDReadInternalSmartForBSDName(bsdName, &rawReading) else {
+            return nil
+        }
+        return parseRawReading(rawReading)
+    }
+
+    private static func parseRawReading(_ rawReading: MDExternalSmartRawReading) -> ExternalSmartMetrics? {
+        let rawLength = min(Int(rawReading.rawDataLength), 512)
+        let rawData = withUnsafeBytes(of: rawReading.rawData) { buffer in
+            Data(buffer.prefix(rawLength))
+        }
+
+        switch rawReading.protocol {
+        case .nvMe:
+            return parseNVMeSmartData(rawData)
+        case .ATA:
+            return parseATASmartData(rawData, thresholdExceeded: rawReading.ataThresholdExceeded.boolValue)
+        case .none:
+            return nil
+        @unknown default:
+            return nil
+        }
     }
 
     private static func bsdName(forVolumeURL url: URL) -> String? {

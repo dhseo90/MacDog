@@ -38,23 +38,8 @@ struct MacResourcesPanel: View {
                 title: "저장 용량",
                 systemImage: "internaldrive",
                 value: snapshot.diskSummary,
-                details: [
-                    snapshot.diskDetailSummary,
-                    "홈 볼륨 기준"
-                ],
+                details: internalStorageDetails,
                 progress: snapshot.diskUsedPercent.map { Self.progress($0) }
-            )
-            Divider()
-            CompactResourceMetricBlock(
-                title: "네트워크",
-                systemImage: "network",
-                value: snapshot.primaryNetworkInterfaceName ?? "활성 인터페이스 \(snapshot.activeInterfaceCount)",
-                details: [
-                    snapshot.localNetworkSummary,
-                    snapshot.networkRateSummary,
-                    snapshot.networkSummary
-                ],
-                progress: nil
             )
             if let externalStorage = snapshot.externalSmartStorage {
                 Divider()
@@ -67,7 +52,27 @@ struct MacResourcesPanel: View {
                     }
                 )
             }
+            Divider()
+            CompactResourceMetricBlock(
+                title: "네트워크",
+                systemImage: "network",
+                value: snapshot.primaryNetworkInterfaceName ?? "활성 인터페이스 \(snapshot.activeInterfaceCount)",
+                details: [
+                    snapshot.localNetworkSummary,
+                    snapshot.networkRateSummary,
+                    snapshot.networkSummary
+                ],
+                progress: nil
+            )
         }
+    }
+
+    private var internalStorageDetails: [String] {
+        var lines = [snapshot.diskDetailSummary]
+        if let internalSmart = snapshot.internalSmart {
+            lines.append(internalSmart.summaryLine)
+        }
+        return lines
     }
 
     private func eject(_ volumeURL: URL) {

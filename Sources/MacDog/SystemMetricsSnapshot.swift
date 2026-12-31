@@ -19,6 +19,7 @@ struct SystemMetricsSnapshot: Equatable {
         cpuBreakdown: nil,
         battery: .unavailable,
         chargeLimitSupport: .unavailable,
+        internalSmart: nil,
         externalSmartStorage: nil
     )
 
@@ -38,6 +39,7 @@ struct SystemMetricsSnapshot: Equatable {
     let cpuBreakdown: CPUUsageBreakdown?
     let battery: BatteryStatusSnapshot
     let chargeLimitSupport: ChargeLimitSupportSnapshot
+    let internalSmart: ExternalSmartMetrics?
     let externalSmartStorage: ExternalSmartStorageSnapshot?
 
     init(
@@ -57,6 +59,7 @@ struct SystemMetricsSnapshot: Equatable {
         cpuBreakdown: CPUUsageBreakdown?,
         battery: BatteryStatusSnapshot,
         chargeLimitSupport: ChargeLimitSupportSnapshot,
+        internalSmart: ExternalSmartMetrics? = nil,
         externalSmartStorage: ExternalSmartStorageSnapshot? = nil
     ) {
         self.capturedAt = capturedAt
@@ -75,6 +78,7 @@ struct SystemMetricsSnapshot: Equatable {
         self.cpuBreakdown = cpuBreakdown
         self.battery = battery
         self.chargeLimitSupport = chargeLimitSupport
+        self.internalSmart = internalSmart
         self.externalSmartStorage = externalSmartStorage
     }
 
@@ -99,6 +103,7 @@ struct SystemMetricsSnapshot: Equatable {
             cpuBreakdown: cpuBreakdown(),
             battery: BatteryStatusSnapshot.capture(),
             chargeLimitSupport: ChargeLimitSupportSnapshot.capture(),
+            internalSmart: ExternalSmartStorageSnapshot.captureInternal(),
             externalSmartStorage: ExternalSmartStorageSnapshot.capture()
         )
     }
