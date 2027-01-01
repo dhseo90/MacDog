@@ -1,9 +1,9 @@
 # v1.9.7 Claude Code 연결과 복수 provider 갱신
 
 2027-01-01에 `main` 및 `origin/main`의 `3cad6d6`에서 분기한 `v1.9.7` 작업본을
-검증했습니다. 공개 릴리즈와 설치본은 `v1.9.6`입니다.
+검증했습니다. 분기 당시 공개 릴리즈와 설치본은 `v1.9.6`이었습니다.
 
-## 원인과 변경
+## 첫 번째 변경의 원인과 조치
 
 `v1.9.6`에서 Codex, Claude, Antigravity를 켜고 Claude를 메인으로 선택하자
 Codex와 Antigravity의 자동 갱신 작업이 제거됐습니다. 숨김 Claude 모드에서 쓰던
@@ -21,7 +21,7 @@ Codex와 Antigravity의 자동 갱신 작업이 제거됐습니다. 숨김 Claud
 - Claude 설정, 인증 자료, 대화 원문에 접근하지 않습니다. Claude 전용 주기 조회,
   캐시 형식 변경, 다른 provider의 잔여율 대입은 없습니다.
 
-## 검증
+## 첫 번째 변경 검증
 
 macOS 27.2.1 arm64, Xcode 27.2 (27B52), Swift 6.4.2에서 실행했습니다.
 기본 개발자 경로가 Command Line Tools여서 단독 `xcodebuild -version` 조회가 실패했습니다.
@@ -57,5 +57,53 @@ swift test -j 4
 만든 임시 이미지에서 연결 전 버튼과 수신 후 세 카드의 배치를 확인했습니다. 임시 홈과 이미지 등은
 검증 후 정리했습니다. 이 문서와 저장소 테스트가 재현 기록입니다.
 
-실제 계정 사용량 조회, 설치본 GUI 조작, LaunchAgent 변경과 설치는 별도 승인 범위여서
-수행하지 않았습니다. 실제 Claude 구독 이벤트 수신과 설치본의 주기 갱신은 미확인입니다.
+첫 커밋 `b01de1b` 검증 후 승인된 설치본에서 Codex와 Gemini 주기 갱신을 확인했습니다.
+Claude는 17시 05분 31초에 처음 상태 줄 이벤트를 받았지만 사용량 값은 없었습니다.
+이 버전은 Claude Code를 연결한 개별 세션에서 사용량을 전달해야 갱신됐습니다.
+
+## Claude 독립 갱신 계획
+
+- 활성 목록에 Claude가 있으면 메인 선택과 관계없이 설치된 앱이 5분 주기 작업을 관리합니다.
+  Claude만 켜거나 끌 때 다른 서비스의 진행 중인 작업은 유지하고 숨김 모드에서는 등록하지 않습니다.
+- 기존 번들 브리지가 Claude Code 내장 `/usage`를 비대화형으로 실행합니다.
+  모델 호출이 없는 결과의 현재 세션과 전체 모델 주간 한도만 채택합니다.
+  대화, 활동 통계, 인증 자료, CLI 원문을 저장하지 않습니다.
+- 기존 상태 줄도 같은 잠금과 캐시·이력을 사용합니다. 조회 실패 시 직전 관측 시각을
+  유지하고 오류를 표시합니다. 설치 제거 시 자동 갱신 작업도 해제합니다.
+- 격리된 CLI와 설치 fixture로 먼저 재현하고 전체 Swift 테스트, Debug 빌드, 스크립트 검사,
+  설치본에서 실제 주기 갱신을 검증합니다.
+
+## 독립 갱신 구현 및 검증
+
+2027-01-01, 위 개발 환경에서 `b01de1b` 후속 작업본과 Claude Code 2.1.358을 사용했습니다.
+`com.dhseo.macdog.claude-usage-cache`가 번들 안의
+`macdog-claude-statusline status --write-cache`를 시작 시 및 300초 간격으로 실행합니다.
+사용자가 설치한 Claude Code에서 [내장 명령 /usage](https://code.claude.com/docs/en/commands)를
+실행하며 구독 한도가 포함된 비대화형 결과가 필요합니다. CLI의 문구나 출력 형식이 바뀌면
+조회 실패 또는 한도 미제공으로 표시될 수 있습니다.
+
+처음에 네트워크 통신을 제한한 탐색 실행은 exit 0이었지만 활동 통계만 있었습니다.
+아래 옵션으로 모델 호출과 비용이 모두 0인 결과에서 두 한도와 초기화 시각을 확인했습니다.
+상태 줄 입력과의 경합은 동일 캐시 잠금 안에서 관측 시각으로 조정합니다.
+
+```sh
+claude --safe-mode --print --no-session-persistence --restricted --strict-mcp-config --tools '' --output-format json /usage
+swift test -j 4 --filter 'ClaudeStatusLineConnectionTests|UsageProviderWorkDiffTests|UserComponentInstallerTests'
+swift test -j 4 --filter 'ClaudeUsageReportTests|ClaudeStatusLineConnectionTests'
+swift test -j 4 --filter 'Claude|CombinedUsageGaugesTests|UserComponentInstallerTests|UsageProviderWorkDiffTests|UsageMonitorStateTests|PopoverScreenshotRendererTests|AntigravityUsageRuntimeTests'
+./script/verify_install_dry_run.sh
+xcrun swift build -c release -j 4 --product MacDog
+xcrun swift build -c release -j 4 --product macdog-claude-statusline
+```
+
+| 항목 | 최초 결과와 재검증 |
+| --- | --- |
+| 독립 조회와 등록 | 첫 테스트 exit 1. 사용량 미저장, 활성 변경 누락, Claude 작업 미등록으로 assertion 11건 실패. 수정 후 41개 통과 |
+| 경합과 오류 표시 | 두 번째 묶음 exit 1. 빈 이벤트가 조회를 선점하고 사용자에게 상태 줄 오류로 오표시해 assertion 6건 실패. 수정 후 관련 회귀 통과 |
+| 설치·제거 | dry-run exit 1. Claude 작업 해제 누락을 보완한 뒤 exit 0. 두 스크립트의 `bash -n` 통과 |
+| 이전 버전 계약 | 복수 provider 검사 exit 1. 설치·제거 분기를 통합하며 사라진 기존 제거 동작의 명시적 분기를 공통 처리에 적용해 재검증. 위 개인정보 경계·자동 시작·복수 provider·설치 상태·최종 상태 검사 모두 exit 0 |
+| 전체 테스트와 빌드 | 위 전체 테스트와 Xcode 명령을 재실행해 exit 0. 687개 중 683개 통과, 앞과 같은 선택 항목 4개 건너뜀. CoreDevice와 CoreSimulator 경고는 동일. 두 Release 제품 빌드 exit 0 |
+| 실제 CLI | Debug 및 Release의 독립 조회 명령을 격리 캐시에서 실행해 exit 0. 5시간과 주간 초기화 시각, 이력 2개, 출력 0바이트 확인. 임시 디렉터리는 정리했습니다 |
+
+공개 릴리즈와 Finder 설치 검수는 이 변경 범위에 포함하지 않습니다.
+설치본 교체 및 주기 갱신 결과는 로컬 백업과 함께 별도로 기록합니다.

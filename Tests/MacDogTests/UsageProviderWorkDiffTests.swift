@@ -148,11 +148,13 @@ final class UsageProviderWorkDiffTests: XCTestCase {
         XCTAssertEqual(diff, expected)
     }
 
-    func testEnablingOnlyClaudeAlongsideCodexDoesNotRestartCodex() {
+    func testEnablingOnlyClaudeAlongsideCodexSchedulesJobWithoutCancellingCodex() {
+        var expected = UsageProviderWorkDiff.none
+        expected.synchronizeCacheAgents = true
         XCTAssertEqual(UsageProviderWorkDiff.make(
             previousMode: .codex, previousSelection: codexOnly,
             currentMode: .codex, currentSelection: codexOnly.enabling(.claude)
-        ), .none)
+        ), expected)
     }
 
     func testLegacyHiddenClaudeSwitchCancelsAllProviderWork() {

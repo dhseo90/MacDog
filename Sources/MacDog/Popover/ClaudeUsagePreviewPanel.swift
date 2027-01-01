@@ -24,6 +24,7 @@ struct ClaudeStatusLineConnectionActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
+            Text("Claude Code에 로그인하면 5분마다 자동 갱신됩니다. 상태 줄 연결은 선택 사항입니다.")
             if let settings = connectionGuide.settingsJSON {
                 HStack(spacing: 6) {
                     Button("연결 명령 복사") {
@@ -38,7 +39,7 @@ struct ClaudeStatusLineConnectionActions: View {
                 if let feedback {
                     Text(feedback).foregroundStyle(.secondary)
                 }
-                Text("터미널에서 연결 명령을 실행하세요. 새 Claude Code 세션에서만 상태 줄이 바뀝니다.")
+                Text("연결 명령을 실행하면 새 Claude Code 세션의 상태 줄에서도 사용량을 받습니다.")
                 Text("계속 사용하려면 기존 설정을 확인하고 settings.json에 statusLine 항목만 병합하세요.")
                     .foregroundStyle(.secondary)
             } else {
@@ -302,8 +303,8 @@ struct ClaudeUsagePreviewPanel: View {
 
     private var paceUnavailableText: String {
         switch preview.status(now: now) {
-        case .stale: "pace 일시 중지 · 새 Claude event 대기"
-        case .error: "pace 일시 중지 · sanitize bridge 오류 확인"
+        case .stale: "pace 일시 중지 · 자동 갱신 대기"
+        case .error: "pace 일시 중지 · 조회 오류 확인"
         case .waiting: "pace 계산을 위한 사용량 대기"
         case .partial, .available: ""
         }

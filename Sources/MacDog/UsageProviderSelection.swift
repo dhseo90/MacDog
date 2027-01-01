@@ -47,8 +47,8 @@ struct UsageProviderSelection: Equatable, Sendable {
         mode == .claude && !includesClaude
     }
 
-    var cacheAgentProviders: UsageProviderMask {
-        enabled.subtracting(.claude)
+    func cacheAgentProviders(for mode: UsageProviderMode?) -> UsageProviderMask {
+        isLegacyClaudeMode(mode) ? [] : enabled.visibleMask
     }
 
     func includes(_ mode: UsageProviderMode) -> Bool {

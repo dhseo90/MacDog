@@ -26,7 +26,7 @@ v1.9.6은 2번 탭(`활성 자원`)의 내장 SSD `저장 용량` 칸에서 `"�
 한해 내장 SSD 바로 아래에 외장 저장소 1칸(용량·S.M.A.R.T. 상태·온도·수명/불량섹터·안전한 추출 버튼)을
 표시하며 그때만 2번 탭 스크롤을 허용합니다. 내장 SSD만 있을 때는 기존 비스크롤 고정 레이아웃을 유지합니다.
 현재 공개 릴리즈는 `v1.9.6`입니다. 개발 버전 `v1.9.7`은 Claude 메인 사용 시
-다른 provider의 갱신 중단과 Claude Code 연결 문제를 수정합니다.
+다른 provider의 갱신 중단을 수정하고 Claude Code 세션과 독립적인 자동 갱신을 추가합니다.
 기본 캐릭터는 `Codex Pup`이며, 클릭하면 현재 사용률, 남은 비율, reset 시각, 갱신 상태를
 보여줍니다.
 
@@ -992,9 +992,9 @@ S.M.A.R.T. 인터페이스를 활용해 내장 SSD S.M.A.R.T. 요약과 Thunderb
 
 1. 활성 provider를 기준으로 자동 갱신과 수동 갱신을 유지합니다. Claude를 메인으로
    전환해도 활성 작업이 취소되지 않고, Claude 단독 선택 시에는 다른 writer를 끕니다.
-2. Claude Code가 status line으로 사용량을 전달하도록 세션 실행 명령과 수동 설정을
-   제공합니다. 앱이 Claude 설정이나 인증 정보를 읽거나 쓰지 않습니다.
-3. 임시 홈과 가짜 launchctl, status line 입력으로 회귀를 확인하고 전체 Swift 테스트와
+2. 설치된 앱에서 Claude를 켜면 전용 LaunchAgent가 5분마다 Claude Code의 `/usage`를 실행합니다.
+   상태 줄은 추가 입력으로 유지하고 MacDog가 Claude 설정이나 인증 정보를 직접 읽거나 쓰지 않습니다.
+3. 임시 홈과 가짜 launchctl, 비대화형 조회와 상태 줄 입력으로 회귀를 확인하고 전체 Swift 테스트와
    서명 없는 Xcode Debug 빌드로 검증합니다.
 
 구현 및 로컬 검증 결과는 [v1.9.7 Claude 연결과 갱신 기록](Docs/V197ClaudeConnectionAndRefresh.md)에

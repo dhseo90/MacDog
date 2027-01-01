@@ -88,6 +88,90 @@ final class ClaudeStatusLineConnectionTests: XCTestCase {
         XCTAssertFalse(preview.waitingDetail(now: now).contains("연결 대기"))
     }
 
+    func testIndependentUsageCommandWritesOnlyPlanWindowsWithoutStatusLine() throws {
+        let root = try temporaryDirectory()
+        let fixture = root.appendingPathComponent("claude")
+        let store = ClaudeUsageCacheStore(fileURL: root.appendingPathComponent("claude-usage.json"))
+        let report = """
+        Current session: 8% used · resets Jan 1 at 9pm (Asia/Seoul)
+        Current week (all models): 2% used · resets Jan 3 at 4pm (Asia/Seoul)
+        Current week (Sonnet only): 89% used
+        76% activity · discard-me
+        """
+        let data = try JSONSerialization.data(withJSONObject: [
+            "type": "result", "is_error": false, "num_turns": 0, "total_cost_usd": 0, "result": report
+        ])
+        try writeExecutable("""
+            [ "$*" = "--safe-mode --print --no-session-persistence --restricted --strict-mcp-config --tools  --output-format json /usage" ] || exit 7
+            [ "$PWD" = "/" ] || exit 8
+            [ -z "$MACDOG_TEST_UNRELATED" ] || exit 9
+            echo discard-me >&2
+            printf '%s' '\(String(decoding: data, as: UTF8.self))'
+            """, to: fixture)
+        XCTAssertEqual(try runPoll(in: root), 0)
+        let loaded = try store.readState()
+        let cache = try XCTUnwrap(loaded.cacheSnapshot)
+        XCTAssertEqual(cache.usage?.fiveHour?.usedPercent, 8)
+        XCTAssertEqual(cache.usage?.sevenDay?.usedPercent, 2)
+        XCTAssertNil(cache.issue)
+        try writeExecutable("echo discard-me >&2; exit 1", to: fixture)
+        XCTAssertEqual(try runPoll(in: root), 1)
+        let failed = try XCTUnwrap(store.readState().cacheSnapshot)
+        XCTAssertEqual(failed.usage, cache.usage)
+        XCTAssertEqual(failed.lastUsageObservedAt, cache.lastUsageObservedAt)
+        XCTAssertEqual(failed.issue?.code, "claude_query_failed")
+        for url in [store.fileURL, store.historyFileURL] where FileManager.default.fileExists(atPath: url.path) {
+            XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("discard-me"))
+        }
+    }
+
+    func testMissingCLIAndActivityOnlyReportGiveActionableErrors() throws {
+        let root = try temporaryDirectory()
+        let store = ClaudeUsageCacheStore(fileURL: root.appendingPathComponent("claude-usage.json"))
+        for (code, title) in [("claude_cli_missing", "Claude Code 설치 필요"),
+                              ("claude_limits_unavailable", "한도 미제공")] {
+            XCTAssertEqual(try runPoll(in: root), 1)
+            let cache = try store.read()
+            XCTAssertNil(cache.lastUsageObservedAt)
+            XCTAssertNil(cache.usage)
+            XCTAssertEqual(cache.issue?.code, code)
+            let preview = ClaudeUsagePreviewState(
+                isEnabled: true, cacheSnapshot: cache, history: .empty, loadIssue: nil
+            )
+            XCTAssertEqual(preview.statusTitle(now: Date()), title)
+            XCTAssertTrue(preview.waitingDetail(now: Date()).contains("Claude Code"))
+            try writeExecutable("""
+                printf '%s' '{"type":"result","is_error":false,"num_turns":0,"total_cost_usd":0,"result":"93% activity"}'
+                """, to: root.appendingPathComponent("claude"))
+        }
+    }
+
+    func testPollCapsOutputAndDoesNotForwardUntrustedOutput() throws {
+        let root = try temporaryDirectory()
+        try writeExecutable("exec /bin/dd if=/dev/zero bs=16384 count=65", to: root.appendingPathComponent("claude"))
+        XCTAssertEqual(try runPoll(in: root), 1)
+        let store = ClaudeUsageCacheStore(fileURL: root.appendingPathComponent("claude-usage.json"))
+        XCTAssertEqual(try store.read().issue?.code, "claude_query_failed")
+        XCTAssertNil(try store.read().lastUsageObservedAt)
+        XCTAssertFalse(try String(contentsOf: store.fileURL, encoding: .utf8).contains("discard-me"))
+    }
+
+    private func runPoll(in root: URL) throws -> Int32 {
+        let process = Process()
+        process.executableURL = bridge
+        process.arguments = ["status", "--write-cache", "--test-cache-directory", root.path]
+        process.environment = ["MACDOG_TEST_UNRELATED": "discard-me", "HOME": root.path, "PATH": "/usr/bin:/bin"]
+        process.standardInput = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardError = output
+        process.standardOutput = output
+        try process.run()
+        let result = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        XCTAssertTrue(result.isEmpty, "The background writer must not print the CLI response")
+        return process.terminationStatus
+    }
+
     private func temporaryDirectory() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

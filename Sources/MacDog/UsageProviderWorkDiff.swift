@@ -50,7 +50,7 @@ struct UsageProviderWorkDiff: Equatable, Sendable {
 
         let previousRuntime = previousSelection.main
         let currentRuntime = currentSelection.main
-        let agentsChanged = previousSelection.cacheAgentProviders != currentSelection.cacheAgentProviders
+        let agentsChanged = previousSelection.enabled != currentSelection.enabled
         return UsageProviderWorkDiff(
             cancelNotifications: previousRuntime != currentRuntime || modeChanged,
             cancelCodexRefresh: previousSelection.includesCodex && !currentSelection.includesCodex,

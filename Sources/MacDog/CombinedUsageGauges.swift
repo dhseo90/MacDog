@@ -219,7 +219,7 @@ struct ClaudeUsageGaugeQuery: UsageGaugeQuerying {
 
     private static func unavailableText(_ preview: ClaudeUsagePreviewState, now: Date) -> String {
         if preview.loadIssue != nil || preview.status(now: now) == .error {
-            return "cache 확인 필요"
+            return preview.statusTitle(now: now)
         }
         if preview.usage == nil {
             return preview.statusTitle(now: now)

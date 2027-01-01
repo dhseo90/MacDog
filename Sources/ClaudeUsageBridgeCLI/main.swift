@@ -51,6 +51,17 @@ private func cacheStore(arguments: [String]) -> ClaudeUsageCacheStore? {
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+if arguments.starts(with: ["status", "--write-cache"]) {
+    let options = Array(arguments.dropFirst(2))
+    guard let store = cacheStore(arguments: options) else { exit(2) }
+    let testDirectory = options.isEmpty ? nil : store.fileURL.deletingLastPathComponent()
+    do {
+        exit(try ClaudeUsageCommand.refresh(store: store, testDirectory: testDirectory) ? EXIT_SUCCESS : EXIT_FAILURE)
+    } catch {
+        exit(EXIT_FAILURE)
+    }
+}
+
 guard let store = cacheStore(arguments: arguments) else {
     writeStatusLine("Claude · 설정 오류")
     exit(EXIT_SUCCESS)

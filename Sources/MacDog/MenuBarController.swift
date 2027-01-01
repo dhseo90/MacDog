@@ -476,7 +476,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         do {
             try userComponentInstaller.synchronizeUsageCacheAgent(
                 for: current.usageProviderSelection,
-                mode: current.usageProviderMode
+                mode: current.usageProviderMode,
+                previousProviders: previous.usageProviderSelection.cacheAgentProviders(for: previous.usageProviderMode)
             )
         } catch {
             showPrivilegedHelperAlert(
