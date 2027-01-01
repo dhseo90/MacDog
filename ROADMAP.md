@@ -25,12 +25,13 @@ v1.9.6은 2번 탭(`활성 자원`)의 내장 SSD `저장 용량` 칸에서 `"�
 요약을 표시하고, Thunderbolt/USB4 등 macOS 네이티브 S.M.A.R.T.를 지원하는 외장 저장소가 연결되었을 때에
 한해 내장 SSD 바로 아래에 외장 저장소 1칸(용량·S.M.A.R.T. 상태·온도·수명/불량섹터·안전한 추출 버튼)을
 표시하며 그때만 2번 탭 스크롤을 허용합니다. 내장 SSD만 있을 때는 기존 비스크롤 고정 레이아웃을 유지합니다.
-현재 공개 릴리즈는 `v1.9.6`입니다. 개발 버전 `v1.9.7`은 Claude 메인 사용 시
-다른 provider의 갱신 중단을 수정하고 Claude Code 세션과 독립적인 자동 갱신을 추가합니다.
+v1.9.7에서는 Claude를 메인으로 선택해도 Codex·Claude·Gemini가 각각 60초 간격으로
+사용량을 조회합니다. Mac 탭의 자원 측정값을 바로잡고 메뉴바 애니메이션의 CPU 부하를 줄였습니다.
 기본 캐릭터는 `Codex Pup`이며, 클릭하면 현재 사용률, 남은 비율, reset 시각, 갱신 상태를
 보여줍니다.
 
-버전 번호의 minor 구간은 `0~9`까지만 사용합니다. 현재 최신 공개 버전은 `v1.9.6`입니다.
+버전 번호의 minor 구간은 `0~9`까지만 사용합니다. 현재 최신 공개 버전은
+[v1.9.7](https://github.com/dhseo90/MacDog/releases/tag/v1.9.7)입니다.
 
 현재 프로젝트 이름은 `MacDog`이며, Codex 사용량 모니터는 첫 번째 기능 모듈로 유지합니다. Mac 상태, 배터리 충전 제한, 덮개 닫힘 보호, 데스크톱 펫 기능은 같은 앱 안에서 다룹니다.
 메뉴바 러너, 데스크톱 펫, popover 탭 버튼 이미지는 같은 캐릭터 세트에서 파생합니다.
@@ -81,6 +82,7 @@ v1.9.6은 2번 탭(`활성 자원`)의 내장 SSD `저장 용량` 칸에서 `"�
 | v1.9.4 | Claude 조회 분기와 Grok 주간 잔여 복구 | Grok 주간 percent 채택과 게이지 유지 완료. Claude는 설정 체크 기본 꺼짐으로 공통 게이지와 주간 그래프에 들어감. 절차는 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md) | Claude live event는 계정 없음으로 닫음. 57시간 billing 원문은 없음. 공개 DMG 재설치와 final-state는 공개 후 |
 | v1.9.5 | Antigravity 사용량 추가 | `agy usage --json` 파서·캐시·공용 주간 히스토리, `macdog-antigravity-usage` writer, 공통 게이지(비메인 5시간·메인 `내부 풀`·`미사용` 표기)·그래프 자동 확장·알림·`install.sh --with-agy` 구현 및 전체 `swift test`/Debug 빌드/라이브 캐시/로컬 DMG GUI 확인 완료. 설계는 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md), 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md) | 릴리즈 완료 |
 | v1.9.6 | 2번 탭 내장·외장 S.M.A.R.T. 저장소 | PR #51 merge(`0083521`), signed tag `v1.9.6`(`Verified`), `Release Candidate`/`Draft Release`/Publish(`Latest`), 공개 DMG 재다운로드 checksum·`hdiutil verify`, 사용자 Finder 설치 후 `cleanup_release_smoke_state.sh --apply` 및 `verify_release_final_state.sh --version 1.9.6` 완료. 기록은 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md) | 후속 이슈 없음 |
+| v1.9.7 | Claude 독립 갱신과 Mac 자원 측정 개선 | PR #53·#54 병합, 서명 태그 검증, 공개 DMG의 Finder 설치, 5개 탭과 자동 갱신 검증 및 릴리즈 브랜치 정리 완료. [완료 기록](Docs/V197ReleaseReadiness.md) | 후속 이슈 없음 |
 
 ## v1.3.0: 알림 중심 사용량 인지와 탭별 UI 개선
 
@@ -985,10 +987,10 @@ S.M.A.R.T. 인터페이스를 활용해 내장 SSD S.M.A.R.T. 요약과 Thunderb
 - 2대 이상 연결 시 S.M.A.R.T. 주의 장치를 우선 표시하고 `+N`으로 개수를 표기하며, 헤더 우측에서
   `NSWorkspace` 기반 안전한 추출(Eject)을 제공합니다.
 
-## v1.9.7 Claude 메인과 Claude Code 연결
+## v1.9.7 Claude 독립 갱신과 Mac 자원 측정 개선
 
 `v1.9.6`을 포함한 `main`의 `3cad6d6`에서 `v1.9.7` 브랜치를 시작했습니다.
-개발 검증은 `MACDOG_APP_VERSION=1.9.7`을 사용합니다.
+2027-01-01에 최종 병합 커밋 `0f34794`로 공개하고 설치 검증을 마쳤습니다.
 
 1. 활성 provider를 기준으로 자동 갱신과 수동 갱신을 유지합니다. Claude를 메인으로
    전환해도 활성 작업이 취소되지 않고, Claude 단독 선택 시에는 다른 writer를 끕니다.
@@ -1000,8 +1002,8 @@ S.M.A.R.T. 인터페이스를 활용해 내장 SSD S.M.A.R.T. 요약과 Thunderb
 4. Mac 탭에 측정 구간의 CPU 사용률, 64비트 네트워크 누적량과 활성 메모리를 표시합니다.
    메뉴바 러너가 매 프레임 하위 뷰를 다시 배치하던 문제를 고치고 설치본의 CPU 사용량을 비교합니다.
 
-구현 및 로컬 검증 결과는 [v1.9.7 Claude 연결과 갱신 기록](Docs/V197ClaudeConnectionAndRefresh.md)에
-있습니다. 현재 공개 릴리즈는 `v1.9.6`입니다.
+[구현 및 로컬 검증](Docs/V197ClaudeConnectionAndRefresh.md)과
+[공개·설치 및 브랜치 정리 결과](Docs/V197ReleaseReadiness.md)를 별도로 기록했습니다.
 
 ## RunCat UI 참고 방향
 

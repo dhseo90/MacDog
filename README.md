@@ -15,28 +15,24 @@ published `v1.9.0`은 provider를 하나만 고릅니다. `1.9.4`는 Claude 체�
 
 ## 설치
 
-현재 GitHub Release는 [v1.9.6](https://github.com/dhseo90/MacDog/releases/tag/v1.9.6)입니다.
-[MacDog-1.9.6.dmg](https://github.com/dhseo90/MacDog/releases/download/v1.9.6/MacDog-1.9.6.dmg)를 받아 Finder에서
-`MacDog.app`을 `Applications`로 드래그한 뒤 실행합니다.
+현재 GitHub Release는 [v1.9.7](https://github.com/dhseo90/MacDog/releases/tag/v1.9.7)입니다.
+Apple Silicon Mac과 macOS 14 이상이 필요합니다. 앱은 임시 서명했으며 Apple 공증은 받지 않았습니다.
+Apple Developer Program이 필요한 Developer ID 서명과 공증은 현재 구현 계획에서 제외합니다.
 
-Codex 1번 탭은 잔여 크레딧이 있을 때만 초기화권 아래에 그 잔액을 보여 줍니다.
-없는 항목은 숨깁니다. 직전 공개본은
-[v1.9.3](https://github.com/dhseo90/MacDog/releases/tag/v1.9.3)입니다.
-[MacDog-1.9.3.dmg](https://github.com/dhseo90/MacDog/releases/download/v1.9.3/MacDog-1.9.3.dmg)와
-[v1.9.2](https://github.com/dhseo90/MacDog/releases/tag/v1.9.2)입니다.
-`v1.9.2`는 `CODEX_CLI_PATH`로 잔여량을 읽고, 그 프로세스가 초기화 전에 끝나면
-`ChatGPT.app`과 `Codex.app` 안에서 다른 경로를 찾습니다.
+1. 실행 중인 MacDog를 종료하고 [MacDog-1.9.7.dmg](https://github.com/dhseo90/MacDog/releases/download/v1.9.7/MacDog-1.9.7.dmg)를 받습니다.
+   파일을 검증하려면 [SHA-256 체크섬](https://github.com/dhseo90/MacDog/releases/download/v1.9.7/MacDog-1.9.7.dmg.sha256)도 같은 폴더에 받고
+   그 폴더에서 `shasum -a 256 -c MacDog-1.9.7.dmg.sha256`을 실행합니다.
+2. Finder에서 DMG를 열고 `MacDog.app`을 `Applications`로 드래그합니다.
+3. 응용 프로그램 폴더에서 MacDog를 실행합니다.
 
-첫 실행 시 `~/bin/codex-usage`, 사용량 갱신용 LaunchAgent, 로그인 항목을 설정합니다.
-공개본 `v1.9.6`에서 Claude를 메인으로 지정하면 다른 provider의 자동 갱신이 중단됩니다.
-개발 버전 `v1.9.7`에서는 Codex, [Claude](#claude-code-연결), Antigravity 중 켜 둔 서비스가 각각 1분마다 갱신됩니다.
-
-개발용 `install.sh`나 파일 복사는 사용자 설치 검수가 아닙니다. 서명된 public stable 배포는
-Apple Developer Program이 필요하므로 현재 구현 계획에서 제외합니다.
+첫 실행 시 `~/bin/codex-usage` 링크와 활성 서비스별 자동 갱신 작업을 설정합니다.
+로그인 시 실행은 기존 설정을 따릅니다. [Claude](#claude-code-연결)를 메인으로 선택해도
+켜 둔 Codex, Claude, Gemini(Antigravity)는 각각 60초 간격으로 사용량을 조회합니다.
+실제 갱신 시각은 macOS 일정과 응답 시간에 따라 달라집니다.
 
 ## 화면
 
-v1.9.4 demo snapshot입니다. 값은 환경마다 다릅니다. 팝오버는 테두리가 잘리지 않게 여백을 두고 찍었습니다.
+데모 데이터로 만든 예시 화면입니다. 실제 값은 환경마다 다릅니다.
 
 <table>
   <tr>
@@ -85,20 +81,21 @@ v1.9.4 demo snapshot입니다. 값은 환경마다 다릅니다. 팝오버는 �
 | 설정 | Codex/Grok/Claude/Antigravity 체크, 메인, 상세 그래프, 현재 잔여 사용량, `% 표기`, 날짜 기준, 알림, 로그인, 펫 |
 
 Codex 5시간이 있으면 주간 아래에 붙이고, 없으면 숨깁니다. weekly-only는 정상 partial success입니다.
+잔여 크레딧은 잔액이 있을 때만 초기화권 아래에 표시합니다.
 Grok는 SuperGrok / Grok Build 주간 pool만 보고 5시간은 만들지 않습니다.
 Antigravity는 `agy usage --json` 주간 잔여를 기본으로 보며, 5시간 창이 있을 때만 표출하고
 추가 모델 그룹은 Antigravity 카드 내부 `내부 풀`로 구분합니다.
 
 ## Claude Code 연결
 
-개발 버전 `v1.9.7`에서는 Claude Code에 로그인한 뒤 MacDog 설정에서 Claude를 켜세요.
+Claude Code에 로그인한 뒤 MacDog 설정에서 Claude를 켜세요.
 앱이 등록한 작업이 시작할 때와 이후 1분마다 Claude Code의
 [내장 명령 `/usage`](https://code.claude.com/docs/en/commands)를 실행합니다.
 터미널을 열어 두거나 질문을 보낼 필요가 없습니다. Claude를 끄면 해당 작업도 해제됩니다.
 Claude Code 2.1.358에서 확인했으며, CLI가 제공하는 현재 세션과 전체 모델 주간 한도를 표시합니다.
 
-공개본 `v1.9.6`에서는 Claude Code의 [상태 줄](https://code.claude.com/docs/en/statusline)을 연결해야 합니다.
-`v1.9.7`에서도 이 방법으로 응답 직후의 사용량을 추가로 전달할 수 있습니다.
+Claude Code의 [상태 줄](https://code.claude.com/docs/en/statusline) 연결은 선택 사항입니다.
+연결하면 응답 직후의 사용량도 전달할 수 있습니다.
 `/Applications`에 설치했다면 터미널에서 아래 명령으로 새 세션을 시작하세요.
 
 ```sh
@@ -109,7 +106,7 @@ claude --settings '{"statusLine":{"type":"command","command":"/Applications/MacD
 상태 줄에는 Claude Code가 응답 후 제공한 5시간·주간 사용량이 전달됩니다.
 브리지 실행 파일만 터미널에서 실행하면 사용량이 전달되지 않습니다.
 
-개발 버전 `v1.9.7`에서는 **설정 → Claude Code 연결 → 연결 명령 복사**를 사용하세요.
+**설정 → Claude Code 연결 → 연결 명령 복사**로 같은 명령을 복사할 수 있습니다.
 모든 세션에서 사용하려면 **설정 JSON 복사**로 받은 `statusLine` 항목만
 `~/.claude/settings.json`에 병합하세요. 기존 상태 줄이 있다면 먼저 설정을 보관하세요.
 MacDog는 이 파일을 읽거나 변경하지 않습니다.
@@ -129,6 +126,8 @@ macdog-antigravity-usage status --write-cache
 
 Codex 원천은 app-server `account/rateLimits/read`입니다. 주간 history는
 `usage-weekly-history.json`, 완료 창 축약은 `usage-reset-window-history.json`입니다.
+`CODEX_CLI_PATH`로 지정한 프로세스가 초기화 전에 종료되면
+`ChatGPT.app`과 `Codex.app` 안에서 다른 실행 경로를 찾습니다.
 
 ## 개발
 
@@ -142,16 +141,21 @@ MACDOG_APP_VERSION=1.9.7 ./script/build_and_run.sh
 
 ## 현재 릴리즈
 
-GitHub Releases Latest: `v1.9.6` (`00835210b92fa4682c304b65db8cea0569a5da68`). 공개본 검증 예는
-`MACDOG_APP_VERSION=1.9.6 ./script/check.sh --no-run`입니다.
+`v1.9.7`에서는 Claude의 독립 갱신을 추가하고 메뉴바 애니메이션의 CPU 사용량을 줄였습니다.
+활성 자원 탭은 최근 측정 구간의 전체 CPU 사용률을 0~100%로 표시합니다.
+네트워크 누적량은 64비트로 읽으며, 메모리 상세에는 활성 페이지를 표시합니다.
+[공개 및 설치 검증 기록](Docs/V197ReleaseReadiness.md)에서
+[배포 커밋](https://github.com/dhseo90/MacDog/commit/0f34794ed0b5ed754c45b0b22021feb0c72ad658)과 체크섬을 확인할 수 있습니다.
 
 이전 공개본은
+[v1.9.6](https://github.com/dhseo90/MacDog/releases/tag/v1.9.6)
+(`00835210b92fa4682c304b65db8cea0569a5da68`),
 [v1.9.5](https://github.com/dhseo90/MacDog/releases/tag/v1.9.5)
 (`b565cd1f401ba7bc8bacb420a33547a533e04833`),
 [v1.9.4](https://github.com/dhseo90/MacDog/releases/tag/v1.9.4)
 (`8e6d8fa6a40a89b4b9b15861634b337b441d3ab4`),
 [v1.9.3](https://github.com/dhseo90/MacDog/releases/tag/v1.9.3)
-(`7207bc96f52505c0f4151cfc077e2fd979671fed`),
+(`7207bc96f52505c0f4151cfc077e2fd979671fed`, [MacDog-1.9.3.dmg](https://github.com/dhseo90/MacDog/releases/download/v1.9.3/MacDog-1.9.3.dmg)),
 [v1.9.2](https://github.com/dhseo90/MacDog/releases/tag/v1.9.2)
 (`3756b1abc4306add7ab77aa106b3952e6043f1ab`),
 [v1.9.1](https://github.com/dhseo90/MacDog/releases/tag/v1.9.1)
@@ -161,8 +165,8 @@ GitHub Releases Latest: `v1.9.6` (`00835210b92fa4682c304b65db8cea0569a5da68`). �
 [v1.8.0](https://github.com/dhseo90/MacDog/releases/tag/v1.8.0)
 (`14d716a88ea10a77344a4f9aa3651c23b1160f8c`)입니다.
 
-현재 공개본(`v1.9.6`) 증거와 절차는 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md)입니다.
-직전 공개본(`v1.9.5`) 증거와 절차는 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
+직전 공개본(`v1.9.6`) 기록은 [Docs/V196ReleaseReadiness.md](Docs/V196ReleaseReadiness.md)입니다.
+v1.9.5 기록은 [Docs/V195ReleaseReadiness.md](Docs/V195ReleaseReadiness.md),
 계약은 [Docs/V195AntigravityUsage.md](Docs/V195AntigravityUsage.md)입니다.
 v1.9.4 기록은 [Docs/V194ReleaseReadiness.md](Docs/V194ReleaseReadiness.md),
 계약은 [Docs/V194ClaudeLookupAndGrokWeekly.md](Docs/V194ClaudeLookupAndGrokWeekly.md)입니다.
@@ -189,7 +193,11 @@ Apple Developer 계정이 필요한 기능명은 나열하지 않습니다.
 | [Docs/ReleasePackaging.md](Docs/ReleasePackaging.md) | DMG와 릴리즈 흐름 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | PR |
 
-버전 기록: [V196ReleaseReadiness](Docs/V196ReleaseReadiness.md) ·
+### 버전별 기록
+
+[V197](Docs/V197ClaudeConnectionAndRefresh.md) ·
+[V197ReleaseReadiness](Docs/V197ReleaseReadiness.md) ·
+[V196ReleaseReadiness](Docs/V196ReleaseReadiness.md) ·
 [V195](Docs/V195AntigravityUsage.md) ·
 [V195ReleaseReadiness](Docs/V195ReleaseReadiness.md) ·
 [V194](Docs/V194ClaudeLookupAndGrokWeekly.md) ·
