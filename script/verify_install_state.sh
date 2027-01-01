@@ -10,7 +10,9 @@ DIST_APP="$ROOT_DIR/dist/$APP_NAME.app"
 USER_APP_DEST="$HOME/Applications/$APP_NAME.app"
 SYSTEM_APP_DEST="/Applications/$APP_NAME.app"
 CLI_DEST="$HOME/bin/codex-usage"
-CACHE_PLIST="$HOME/Library/LaunchAgents/com.dhseo.macdog.usage-cache.plist"
+LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
+LAUNCHCTL=/bin/launchctl
+CACHE_PLIST="$LAUNCH_AGENTS_DIR/com.dhseo.macdog.usage-cache.plist"
 MONITOR_PLIST="$HOME/Library/LaunchAgents/com.dhseo.macdog.monitor.plist"
 LOGIN_LAUNCH_KEY="loginLaunchEnabled"
 source "$ROOT_DIR/script/lib/usage_provider.sh"
@@ -367,6 +369,16 @@ print_state() {
   if [[ -L "$CLI_DEST" ]]; then echo "cli-link:$(/bin/ls -l "$CLI_DEST" | /usr/bin/sed 's/^.* -> //')"; fi
   if present "$CACHE_PLIST"; then echo "cache-plist:present $CACHE_PLIST"; else echo "cache-plist:absent $CACHE_PLIST"; fi
   echo "usage-provider-mode:$(usage_provider_mode)"
+  if [[ "$MODE" == report || "$MODE" == --report ]]; then
+    local mask widget=0
+    mask="$(usage_agent_mask "$(usage_provider_mode)" "$(usage_enabled_provider_mask)")"
+    if present "$widget_appex"; then widget=1; fi
+    if verify_usage_agents "$app_dest" "$LAUNCH_AGENTS_DIR" "$mask" "$LAUNCHCTL" "$(id -u)" "$widget"; then
+      echo "usage-agents:ok mask=$mask"
+    else
+      echo "usage-agents:mismatch mask=$mask"
+    fi
+  fi
   if present "$CACHE_PLIST"; then echo "cache-executable:$(plist_value ':ProgramArguments:0' "$CACHE_PLIST")"; fi
   if present "$CACHE_PLIST"; then
     if plist_contains_argument "$CACHE_PLIST" "--mirror-cache"; then
@@ -421,37 +433,9 @@ expect_installed() {
   else
     ! present "$widget_appex" || { echo "expected default install to omit widget extension: $widget_appex" >&2; return 1; }
   fi
-  if codex_cache_enabled "$(usage_provider_mode)" "$(usage_enabled_provider_mask)"; then
-    present "$CACHE_PLIST" || { echo "expected enabled Codex cache LaunchAgent plist: $CACHE_PLIST" >&2; return 1; }
-    [[ "$(plist_value ':ProgramArguments:0' "$CACHE_PLIST")" == "$app_cli_binary" ]] || {
-      echo "expected cache LaunchAgent to run bundled CLI: $app_cli_binary" >&2
-      return 1
-    }
-    [[ "$(plist_value ':StartInterval' "$CACHE_PLIST" 2>/dev/null || true)" == "60" ]] || {
-      echo "expected cache LaunchAgent StartInterval to be 60 seconds" >&2
-      return 1
-    }
-    ! plist_contains_argument "$CACHE_PLIST" "--watch" || {
-      echo "expected cache LaunchAgent to run one-shot writer without --watch" >&2
-      return 1
-    }
-    if [[ "$EXPECT_WIDGET" == "1" ]]; then
-      plist_contains_argument "$CACHE_PLIST" "--mirror-cache" || {
-        echo "expected cache LaunchAgent to mirror cache for WidgetKit" >&2
-        return 1
-      }
-    else
-      ! plist_contains_argument "$CACHE_PLIST" "--mirror-cache" || {
-        echo "expected default cache LaunchAgent to omit WidgetKit mirror argument" >&2
-        return 1
-      }
-    fi
-  else
-    ! present "$CACHE_PLIST" || {
-      echo "expected disabled Codex cache LaunchAgent plist to be absent: $CACHE_PLIST" >&2
-      return 1
-    }
-  fi
+  verify_usage_agents "$app_dest" "$LAUNCH_AGENTS_DIR" \
+    "$(usage_agent_mask "$(usage_provider_mode)" "$(usage_enabled_provider_mask)")" \
+    "$LAUNCHCTL" "$(id -u)" "$EXPECT_WIDGET" || return 1
   if login_launch_enabled; then
     local login_item_status
     login_item_status="$(login_item_status_for "$app_binary")"
@@ -467,7 +451,7 @@ expect_uninstalled() {
   ! present "$SYSTEM_APP_DEST" || { echo "expected app to be absent: $SYSTEM_APP_DEST" >&2; return 1; }
   ! present "$USER_APP_DEST" || { echo "expected app to be absent: $USER_APP_DEST" >&2; return 1; }
   ! present "$CLI_DEST" || { echo "expected CLI to be absent: $CLI_DEST" >&2; return 1; }
-  ! present "$CACHE_PLIST" || { echo "expected cache plist to be absent: $CACHE_PLIST" >&2; return 1; }
+  verify_usage_agents "$SYSTEM_APP_DEST" "$LAUNCH_AGENTS_DIR" 0 "$LAUNCHCTL" "$(id -u)" 0 || return 1
   ! present "$MONITOR_PLIST" || { echo "expected legacy monitor plist to be absent: $MONITOR_PLIST" >&2; return 1; }
 }
 
@@ -560,23 +544,51 @@ SCRIPT
     USER_APP_DEST="$temp_dir/user/MacDog.app"
     CLI_DEST="$temp_dir/codex-usage"
     MONITOR_PLIST="$temp_dir/monitor.plist"
-    CACHE_PLIST="$temp_dir/cache.plist"
+    source "$ROOT_DIR/script/lib/usage_agent_fixture.sh"
+    LAUNCH_AGENTS_DIR="$temp_dir/LaunchAgents"
+    LAUNCHCTL="$temp_dir/launchctl"
+    CACHE_PLIST="$LAUNCH_AGENTS_DIR/com.dhseo.macdog.usage-cache.plist"
+    local bin="$fixture_app/Contents/MacOS"
+    local claude="com.dhseo.macdog.claude-usage-cache" gemini="com.dhseo.macdog.antigravity-usage-cache"
     login_launch_enabled() { return 1; }
     usage_provider_mode() { printf 'claude'; }
     usage_enabled_provider_mask() { printf '%s' "$mask"; }
     ln -s "$(app_cli_binary_for "$fixture_app")" "$CLI_DEST"
-    /usr/bin/plutil -create xml1 "$CACHE_PLIST"
-    /usr/bin/plutil -insert ProgramArguments -json '[]' "$CACHE_PLIST"
-    /usr/bin/plutil -insert ProgramArguments.0 -string "$(app_cli_binary_for "$fixture_app")" "$CACHE_PLIST"
-    /usr/bin/plutil -insert StartInterval -integer 60 "$CACHE_PLIST"
+    write_fixture_launchctl "$LAUNCHCTL"
+    write_fixture_agent "$temp_dir" usage-cache "$bin/codex-usage" --timeout 15
+    [[ "$(usage_agent_mask claude 0)" == 1 && "$(usage_agent_mask claude 9)" == 9 &&
+       "$(usage_agent_mask grok '')" == 2 && "$(usage_agent_mask claude '')" == 0 ]] ||
+      die "unexpected default, explicit, or legacy selection"
     mask=13
-    expect_installed || die "Claude main rejected enabled Codex writer"
+    if expect_installed >/dev/null 2>&1; then die "accepted missing active Claude and Gemini jobs"; fi
+    write_fixture_agent "$temp_dir" claude-usage-cache "$bin/macdog-claude-statusline"
+    if expect_installed >/dev/null 2>&1; then die "accepted missing active Gemini job"; fi
+    write_fixture_agent "$temp_dir" antigravity-usage-cache "$bin/macdog-antigravity-usage" --timeout 30
+    expect_installed || die "Claude main rejected enabled writers"
+    mask=15
+    write_fixture_agent "$temp_dir" grok-usage-cache "$bin/macdog-grok-usage" --timeout 15
+    expect_installed || die "rejected all four enabled writers"
+    rm "$LAUNCH_AGENTS_DIR/com.dhseo.macdog.grok-usage-cache.plist" "$temp_dir/com.dhseo.macdog.grok-usage-cache.job"
+    mask=13
+    /usr/bin/plutil -replace StartInterval -integer 300 "$LAUNCH_AGENTS_DIR/$claude.plist"
+    if expect_installed >/dev/null 2>&1; then die "accepted 300-second Claude plist"; fi
+    /usr/bin/plutil -replace StartInterval -integer 60 "$LAUNCH_AGENTS_DIR/$claude.plist"
+    /usr/bin/sed -i '' 's/60 seconds/300 seconds/' "$temp_dir/$gemini.job"
+    if expect_installed >/dev/null 2>&1; then die "accepted stale Gemini registration"; fi
+    rm "$temp_dir/$gemini.job"
+    if expect_installed >/dev/null 2>&1; then die "accepted unloaded Gemini job"; fi
+    rm "$LAUNCH_AGENTS_DIR/$gemini.plist"
     mask=4
     if expect_installed >/dev/null 2>&1; then die "Claude alone accepted Codex writer"; fi
-    rm -f "$CACHE_PLIST"
+    rm "$CACHE_PLIST"
+    if expect_installed >/dev/null 2>&1; then die "accepted orphaned Codex job"; fi
+    rm "$temp_dir/com.dhseo.macdog.usage-cache.job"
     expect_installed || die "Claude alone required Codex writer"
-    mask=13
+    mask=5
     if expect_installed >/dev/null 2>&1; then die "Claude main accepted missing enabled Codex writer"; fi
+    mask=4
+    /usr/bin/sed -i '' 's/--write-cache/--watch/' "$temp_dir/$claude.job"
+    if expect_installed >/dev/null 2>&1; then die "accepted invalid loaded Claude arguments"; fi
   )
   rm -f "$fixture_app/Contents/MacOS/macdog-claude-statusline"
   if expect_required_bundle_executables "$fixture_app" >/dev/null 2>&1; then

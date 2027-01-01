@@ -31,6 +31,35 @@ final class ClaudeUsageReportTests: XCTestCase {
         XCTAssertEqual(usage.sevenDay?.resetsAt, try epoch("2027-01-03T07:00:00Z"))
     }
 
+    func testAcceptsExplicitPlanLabelsAcrossSpacingCaseAndClockFormats() throws {
+        let usage = try parse("""
+          CURRENT  SESSION : 8.5 % USED · Resets Jan 1 at 12:30 AM (Asia/Seoul)
+          Current week (All Models): 97 % remaining · day 5 of 7 · resets Jan 3, 16:05 (Asia/Seoul)
+          Current week (Sonnet only): 41% left
+          Context window: 2% used
+          """)
+        XCTAssertEqual(usage.fiveHour?.usedPercent, 8.5)
+        XCTAssertEqual(usage.fiveHour?.resetsAt, try epoch("2026-12-31T15:30:00Z"))
+        XCTAssertEqual(usage.sevenDay?.usedPercent, 3)
+        XCTAssertEqual(usage.sevenDay?.resetsAt, try epoch("2027-01-03T07:05:00Z"))
+        let weekly = try parse("Current week: 100% left · resets Jan 3 at 25:05 (Asia/Seoul)")
+        XCTAssertEqual(weekly.sevenDay?.usedPercent, 0)
+        XCTAssertNil(weekly.sevenDay?.resetsAt)
+        XCTAssertNil(weekly.fiveHour)
+    }
+
+    func testRejectsStaleAmbiguousAndPartlyMalformedPlanReports() {
+        let row = "Current session: 8% used"
+        for extra in [
+            "Rate-limited", "LAST   KNOWN limits", "Limits as of: 4pm",
+            "Current week: 3% of context", "Current week: 101% remaining",
+            "Current session : 9% used", "Current week: --% used",
+            "Current week (all models): 80% used yesterday"
+        ] {
+            XCTAssertThrowsError(try parse("\(row)\n\(extra)"), extra)
+        }
+    }
+
     func testPartialLimitsAndUnknownDatesDoNotCreateOtherWindowsOrResets() throws {
         let weekly = try parse("Current week: 0% used · resets Feb 31 at 4pm (Asia/Seoul)")
         XCTAssertEqual(weekly.sevenDay?.usedPercent, 0)

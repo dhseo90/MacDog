@@ -24,21 +24,31 @@ public enum ClaudeUsageReport {
 
         var windows: [ClaudeUsageWindowKind: ClaudeUsageWindowSnapshot] = [:]
         for line in response.result.split(whereSeparator: \.isNewline) {
-            let row = line.trimmingCharacters(in: .whitespaces)
-            // Claude may report old bars instead of fresh limits when throttled.
-            if row.localizedCaseInsensitiveContains("as of ") ||
-                row.localizedCaseInsensitiveContains("last known") ||
-                row.localizedCaseInsensitiveContains("rate limited") {
+            // Claude may return old bars alongside a throttling notice.
+            if line.contains(#/(?i)\b(?:as\s+of|last[\s-]+known|rate[\s-]+limited)\b/#) {
                 throw Failure.unavailable
             }
-            guard let match = row.wholeMatch(of: #/Current (session|week \(all models\)|week):\s+([0-9]{1,3}(?:\.[0-9]+)?)% used(?:\s+·\s+(.+))?/#),
-                  let percent = Double(match.2) else { continue }
-            let kind: ClaudeUsageWindowKind = match.1 == "session" ? .fiveHour : .sevenDay
-            guard windows[kind] == nil else { throw Failure.invalid }
+
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let label = line[..<colon].split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+            let kind: ClaudeUsageWindowKind
+            switch label {
+            case "current session": kind = .fiveHour
+            case "current week", "current week (all models)": kind = .sevenDay
+            default: continue
+            }
+
+            // A missing window is valid. A malformed or repeated plan row must
+            // never replace a complete cache with a misleading partial success.
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard windows[kind] == nil,
+                  let match = value.wholeMatch(of: #/(?i)([0-9]{1,3}(?:\.[0-9]+)?)\s*%\s+(used|left|remaining)(?:\s*·\s*(.+))?/#),
+                  let percent = Double(match.1) else { throw Failure.invalid }
+            let used = match.2.lowercased() == "used" ? percent : 100 - percent
             let resetsAt = match.3.flatMap {
                 resetTimestamp(in: String($0), kind: kind, observedAt: observedAt)
             }
-            windows[kind] = try ClaudeUsageWindowSnapshot(usedPercent: percent, resetsAt: resetsAt)
+            windows[kind] = try ClaudeUsageWindowSnapshot(usedPercent: used, resetsAt: resetsAt)
         }
         guard !windows.isEmpty else { throw Failure.unavailable }
         return ClaudeStatusLineSnapshot(
@@ -51,20 +61,29 @@ public enum ClaudeUsageReport {
     private static func resetTimestamp(
         in text: String, kind: ClaudeUsageWindowKind, observedAt: Int
     ) -> Int? {
-        guard let match = text.firstMatch(of: #/(?:^|· )resets ([A-Z][a-z]{2}) (\d{1,2}) at (\d{1,2})(?::(\d{2}))?(am|pm) \(([^)]+)\)$/#),
+        let reset = text.split(separator: "·").last?.trimmingCharacters(in: .whitespaces)
+        guard let match = reset?.wholeMatch(of: #/(?i)resets\s+([a-z]{3})\s+(\d{1,2})(?:\s+at|,)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+\(([^)]+)\)/#),
               let zone = TimeZone(identifier: String(match.6)),
-              let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].firstIndex(of: String(match.1)),
+              let month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].firstIndex(of: match.1.lowercased()),
               let day = Int(match.2), (1...31).contains(day),
-              let hour = Int(match.3), (1...12).contains(hour) else { return nil }
+              let hour = Int(match.3) else { return nil }
         let minute = match.4.flatMap { Int($0) } ?? 0
         guard minute < 60 else { return nil }
+        let hour24: Int
+        if let meridiem = match.5 {
+            guard (1...12).contains(hour) else { return nil }
+            hour24 = hour % 12 + (meridiem.lowercased() == "pm" ? 12 : 0)
+        } else {
+            guard match.4 != nil, (0...23).contains(hour) else { return nil }
+            hour24 = hour
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let now = Date(timeIntervalSince1970: TimeInterval(observedAt))
         let year = calendar.component(.year, from: now)
         for y in year...year + 1 {
             let parts = DateComponents(year: y, month: month + 1, day: day,
-                                       hour: hour % 12 + (match.5 == "pm" ? 12 : 0), minute: minute)
+                                       hour: hour24, minute: minute)
             guard let date = calendar.date(from: parts), calendar.date(date, matchesComponents: parts),
                   date > now, date.timeIntervalSince(now) <= Double(kind.windowDurationMins * 60)
             else { continue }

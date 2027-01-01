@@ -125,6 +125,46 @@ final class ClaudeStatusLineConnectionTests: XCTestCase {
         }
     }
 
+    func testIncompatiblePollPreservesLastSuccessAndHistoryUntilRecovery() throws {
+        let root = try temporaryDirectory()
+        let store = ClaudeUsageCacheStore(fileURL: root.appendingPathComponent("claude-usage.json"))
+        let previous = Int(Date().timeIntervalSince1970) - 60
+        let good = ClaudeStatusLineSnapshot(
+            observedAt: previous, fiveHour: nil,
+            sevenDay: try ClaudeUsageWindowSnapshot(usedPercent: 12, resetsAt: previous + 3600)
+        )
+        try store.record(good)
+        let history = try store.readHistory()
+        XCTAssertEqual(history.samples.count, 1)
+
+        func poll(_ report: String) throws -> Int32 {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "type": "result", "is_error": false, "num_turns": 0, "total_cost_usd": 0, "result": report
+            ])
+            try writeExecutable("printf '%s' '\(String(decoding: data, as: UTF8.self))'", to: root.appendingPathComponent("claude"))
+            return try runPoll(in: root)
+        }
+
+        for (message, code) in [
+            ("Current week: unavailable · discard-me", "claude_query_failed"),
+            ("Rate-limited · discard-me", "claude_limits_unavailable")
+        ] {
+            XCTAssertEqual(try poll("Current session: 40% used\n\(message)"), 1)
+            let failed = try store.read()
+            XCTAssertEqual(failed.usage, good)
+            XCTAssertEqual(failed.lastUsageObservedAt, previous)
+            XCTAssertEqual(failed.issue?.code, code)
+            XCTAssertEqual(try store.readHistory(), history)
+            XCTAssertFalse(try String(contentsOf: store.fileURL, encoding: .utf8).contains("discard-me"))
+        }
+        XCTAssertEqual(try poll("Current week (All Models): 82% remaining"), 0)
+        let recovered = try store.read()
+        XCTAssertNil(recovered.issue)
+        XCTAssertEqual(recovered.usage?.sevenDay?.usedPercent, 18)
+        XCTAssertNil(recovered.usage?.fiveHour)
+        XCTAssertEqual(try store.readHistory(), history)
+    }
+
     func testMissingCLIAndActivityOnlyReportGiveActionableErrors() throws {
         let root = try temporaryDirectory()
         let store = ClaudeUsageCacheStore(fileURL: root.appendingPathComponent("claude-usage.json"))

@@ -125,3 +125,47 @@ Antigravity의 캐시 누락 시 앱 재시도 간격도 120초에서 60초로 �
   기존 CoreDevice와 iOS CoreSimulator 경고가 있었습니다.
 - 개인정보 경계, 자동 시작, 복수 provider 및 설치·최종 상태 self-test가 통과했습니다.
   실제 등록과 갱신 결과는 설치본 교체 후 로컬 백업 폴더에 기록합니다.
+
+## 공개 전 잔여 이슈 처리 계획
+
+기준은 `v1.9.7`의 `b3fa3eb`입니다. 다음 순서로 각 수정과 회귀를 확인합니다.
+
+1. 배포 본문에서 활성 서비스별 독립 갱신, Claude 연결 방식과 첫 실행 안내를 검증합니다.
+2. 직전 버전 배포 파일의 무결성을 확인하고 현재 배포 경로에서 분리합니다.
+3. 설치 및 최종 상태 검사에서 활성 Claude와 Gemini의 실제 등록과 주기를 확인합니다.
+4. Claude Code 출력 변화와 오류를 구분하고 마지막 성공 캐시와 이력을 보호합니다.
+
+공개, 태그 생성, Finder 설치는 별도 릴리즈 단계입니다.
+
+## 공개 전 변경과 검증
+
+2027-01-01, 위 macOS·Xcode 환경에서 `MACDOG_APP_VERSION=1.9.7`로 확인했습니다.
+아래 검사는 각 항목에 적은 최초 실패 외에는 exit 0입니다.
+
+| 순서 | 최초 확인 | 수정과 재검증 |
+| --- | --- | --- |
+| 1. 릴리즈 안내 | `./script/verify_release_packaging.sh` exit 1. 생성된 본문이 Claude 선택 시 Codex 작업을 제거한다고 안내했습니다. | `./script/package_release.sh --version 1.9.7 --print-notes`가 실제 패키징과 같은 함수로 본문을 출력합니다. 활성 서비스별 60초 조회, 선택 사항인 상태 줄, 첫 실행 안내를 검사했습니다. |
+| 2. 로컬 배포 폴더 | `./script/verify_dist_hygiene.sh` exit 1. 1.9.6 파일 세 개가 남아 있었습니다. | DMG·체크섬·노트를 로컬 `dist/previous-1.9.6/`에 보관했습니다. 세 파일의 이동 전후 SHA-256과 `shasum -a 256 -c MacDog-1.9.6.dmg.sha256`를 확인했습니다. 배포 폴더와 공개 저장소 검사가 통과했습니다. |
+| 3. 설치 상태 | `verify_install_state.sh --self-test`와 `verify_release_final_state.sh --self-test` 모두 exit 1. Claude 메인에서 Claude와 Gemini 작업이 누락된 fixture를 허용했습니다. | 활성 마스크와 네 서비스의 plist·실제 등록을 대조합니다. 누락, 300초 잔존, 잘못된 인자·경로와 비활성 작업 잔존을 검출하고 정상 일회성 작업의 대기 상태를 허용합니다. 양쪽 self-test와 기존 설치본의 두 상태 검사를 통과했습니다. |
+| 4. Claude 응답 | `swift test -j 4 --filter 'ClaudeUsageReportTests\|ClaudeStatusLineConnectionTests'` exit 1. 형식 차이로 정상 값을 놓치거나 일부 손상된 응답을 성공으로 저장했습니다. | 현재 세션과 전체 모델 주간 한도에 한해 대소문자·공백, 사용률과 명시적 잔여율, 12·24시간 표기를 구분합니다. 중복·손상·과거 한도는 마지막 성공과 이력을 보존하며 정상 응답에서 복구합니다. 합성 입력과 격리된 브리지 테스트 13개가 통과했습니다. |
+
+추가 검증에서 `./script/check.sh --no-run`은 처음에 WidgetKit 검사에서 exit 1이었습니다.
+기존 검사는 메뉴바 소스의 직접 URL 호출만 찾았습니다. 실제 `UsageCacheReader`가 쓰는
+기본 저장소와 코어의 앱 전용 URL 기본값, 읽기 호출을 함께 검사하도록 고쳤습니다.
+위젯의 공유 캐시와 메뉴바의 앱 전용 캐시 경계는 유지합니다.
+
+- `swift test -j 4`와 `swift test --skip-build -j 4`에서 692개 중 688개가 통과했고
+  선택 실행 항목 4개를 건너뛰었습니다. 위 Xcode Debug 명령은 빌드에 성공했고
+  이전과 같은 CoreDevice와 iOS CoreSimulator 경고가 있었습니다.
+- `xcrun swift build -c release -j 4 --product macdog-claude-statusline`으로 만든
+  브리지의 `status --write-cache --test-cache-directory`를 임시 폴더에서 실행했습니다.
+  Claude Code 2.1.358로 한도 이력 2개와 오류 없음, 출력 0바이트를 확인했습니다.
+  합성 입력으로 검사한 다른 표기는 별도 CLI 버전에서 실측한 결과가 아닙니다.
+- 수정 후 격리된 복사본에서 `./script/check.sh --no-run` 전체가 통과했습니다.
+  같은 복사본의 `./script/package_release.sh --version 1.9.7 --skip-build --no-dmg`으로
+  생성한 본문과 `--print-notes` 출력은 바이트 단위로 일치했습니다. 임시 산출물을 정리했습니다.
+  실제 DMG 생성, 공개, Finder 설치와 위젯 UI 검수는 수행하지 않았습니다.
+- `git diff --check`와 `npx --yes markdownlint-cli2@0.22.1`에서 오류가 없었습니다.
+  실제 앱 교체·자동 갱신 결과는 사용자 홈의
+  `Library/Application Support/MacDog Backups.noindex/1.9.7-b3fa3eb-Uaa8tvAH/`에
+  이전 설치본과 함께 별도로 기록합니다.
