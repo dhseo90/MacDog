@@ -391,6 +391,37 @@ final class UserComponentInstallerTests: XCTestCase {
         }
     }
 
+    func testLaunchRepairsFiveMinuteJobsToMatchCodexWithClaudeMain() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        let directory = home.appendingPathComponent("Library/LaunchAgents")
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let labels = [UserComponentInstaller.claudeCacheLabel, UserComponentInstaller.antigravityCacheLabel]
+        for label in labels {
+            let previous = try PropertyListSerialization.data(
+                fromPropertyList: ["Label": label, "StartInterval": 300], format: .xml, options: 0
+            )
+            try previous.write(to: directory.appendingPathComponent("\(label).plist"))
+        }
+        var calls: [[String]] = []
+        let installer = UserComponentInstaller(appBundleURL: app, homeDirectory: home) {
+            calls.append($0)
+            return ""
+        }
+        let selection = UsageProviderSelection.exclusive(for: .claude).enabling(.codex).enabling(.antigravity)
+        try installer.synchronizeUsageCacheAgent(for: selection, mode: .claude)
+        for label in labels + [UserComponentInstaller.cacheLabel] {
+            let url = directory.appendingPathComponent("\(label).plist")
+            let plist = try XCTUnwrap(PropertyListSerialization.propertyList(
+                from: Data(contentsOf: url), format: nil
+            ) as? [String: Any])
+            XCTAssertEqual(plist["StartInterval"] as? Int, 60, label)
+            XCTAssertEqual(plist["RunAtLoad"] as? Bool, true, label)
+            XCTAssertEqual(calls.filter { $0.last == url.path }.compactMap(\.first), ["bootout", "bootstrap"])
+        }
+    }
+
     func testClaudeJobRunsWithoutAnInteractiveSessionAndStopsWhenDisabled() throws {
         let home = try makeTemporaryHome()
         defer { try? fileManager.removeItem(at: home) }
@@ -415,7 +446,7 @@ final class UserComponentInstallerTests: XCTestCase {
             app.appendingPathComponent("Contents/MacOS/macdog-claude-statusline").path, "status", "--write-cache"
         ])
         XCTAssertEqual(plist["RunAtLoad"] as? Bool, true)
-        XCTAssertEqual(plist["StartInterval"] as? Int, 300)
+        XCTAssertEqual(plist["StartInterval"] as? Int, 60)
         calls.removeAll()
         try installer.synchronizeUsageCacheAgent(
             for: codex, mode: .codex, previousProviders: codex.enabling(.claude).enabled
@@ -448,7 +479,7 @@ final class UserComponentInstallerTests: XCTestCase {
         ])
     }
 
-    func testAntigravityLaunchAgentInstallsAndRemovesIndependentlyWithConservativeInterval() throws {
+    func testAntigravityLaunchAgentInstallsAndRemovesIndependentlyWithOneMinuteInterval() throws {
         let home = try makeTemporaryHome()
         defer { try? fileManager.removeItem(at: home) }
         let app = try makeTemporaryAppBundle(in: home)
@@ -484,7 +515,7 @@ final class UserComponentInstallerTests: XCTestCase {
             PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
         )
         XCTAssertEqual(plist["Label"] as? String, UserComponentInstaller.antigravityCacheLabel)
-        XCTAssertEqual(plist["StartInterval"] as? Int, 300)
+        XCTAssertEqual(plist["StartInterval"] as? Int, 60)
         XCTAssertEqual(
             plist["ProgramArguments"] as? [String],
             [

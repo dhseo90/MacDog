@@ -75,6 +75,16 @@ final class CodexUsageCacheRefreshPolicyTests: XCTestCase {
         ))
     }
 
+    func testAntigravityMissingCacheCanRetryAfterOneMinute() {
+        let last = Date(timeIntervalSince1970: 1_000)
+        for seconds in [59, 60] {
+            XCTAssertEqual(UsageCacheRefreshThrottle.shouldAttempt(
+                lastAttempt: last, now: last.addingTimeInterval(TimeInterval(seconds)), force: false,
+                minimumRetryInterval: AntigravityUsageCacheRefreshPolicy.minimumRetryInterval
+            ), seconds == 60)
+        }
+    }
+
     func testLiveCodexRefreshRunsOnlyInCodexMode() {
         XCTAssertTrue(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .codex))
         XCTAssertFalse(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .grok))

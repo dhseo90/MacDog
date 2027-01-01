@@ -992,7 +992,8 @@ S.M.A.R.T. 인터페이스를 활용해 내장 SSD S.M.A.R.T. 요약과 Thunderb
 
 1. 활성 provider를 기준으로 자동 갱신과 수동 갱신을 유지합니다. Claude를 메인으로
    전환해도 활성 작업이 취소되지 않고, Claude 단독 선택 시에는 다른 writer를 끕니다.
-2. 설치된 앱에서 Claude를 켜면 전용 LaunchAgent가 5분마다 Claude Code의 `/usage`를 실행합니다.
+2. Claude와 Antigravity의 자동 갱신 주기를 Codex와 같은 60초로 맞춥니다.
+   Claude 전용 LaunchAgent는 Claude Code의 `/usage`를 실행합니다.
    상태 줄은 추가 입력으로 유지하고 MacDog가 Claude 설정이나 인증 정보를 직접 읽거나 쓰지 않습니다.
 3. 임시 홈과 가짜 launchctl, 비대화형 조회와 상태 줄 입력으로 회귀를 확인하고 전체 Swift 테스트와
    서명 없는 Xcode Debug 빌드로 검증합니다.

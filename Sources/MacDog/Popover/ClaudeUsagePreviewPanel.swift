@@ -24,7 +24,7 @@ struct ClaudeStatusLineConnectionActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Claude Code에 로그인하면 5분마다 자동 갱신됩니다. 상태 줄 연결은 선택 사항입니다.")
+            Text("Claude Code에 로그인하면 1분마다 자동 갱신됩니다. 상태 줄 연결은 선택 사항입니다.")
             if let settings = connectionGuide.settingsJSON {
                 HStack(spacing: 6) {
                     Button("연결 명령 복사") {

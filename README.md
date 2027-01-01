@@ -29,7 +29,7 @@ Codex 1번 탭은 잔여 크레딧이 있을 때만 초기화권 아래에 그 �
 
 첫 실행 시 `~/bin/codex-usage`, 사용량 갱신용 LaunchAgent, 로그인 항목을 설정합니다.
 공개본 `v1.9.6`에서 Claude를 메인으로 지정하면 다른 provider의 자동 갱신이 중단됩니다.
-개발 버전 `v1.9.7`에서는 이 문제를 수정하고 [Claude 독립 갱신](#claude-code-연결)을 추가했습니다.
+개발 버전 `v1.9.7`에서는 Codex, [Claude](#claude-code-연결), Antigravity 중 켜 둔 서비스가 각각 1분마다 갱신됩니다.
 
 개발용 `install.sh`나 파일 복사는 사용자 설치 검수가 아닙니다. 서명된 public stable 배포는
 Apple Developer Program이 필요하므로 현재 구현 계획에서 제외합니다.
@@ -92,7 +92,7 @@ Antigravity는 `agy usage --json` 주간 잔여를 기본으로 보며, 5시간 
 ## Claude Code 연결
 
 개발 버전 `v1.9.7`에서는 Claude Code에 로그인한 뒤 MacDog 설정에서 Claude를 켜세요.
-앱이 등록한 작업이 시작할 때와 이후 5분마다 Claude Code의
+앱이 등록한 작업이 시작할 때와 이후 1분마다 Claude Code의
 [내장 명령 `/usage`](https://code.claude.com/docs/en/commands)를 실행합니다.
 터미널을 열어 두거나 질문을 보낼 필요가 없습니다. Claude를 끄면 해당 작업도 해제됩니다.
 Claude Code 2.1.358에서 확인했으며, CLI가 제공하는 현재 세션과 전체 모델 주간 한도를 표시합니다.

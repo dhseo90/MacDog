@@ -133,7 +133,7 @@ struct UserComponentInstaller {
             "Label": Self.claudeCacheLabel,
             "ProgramArguments": [cli.path, "status", "--write-cache"],
             "RunAtLoad": true,
-            "StartInterval": 300,
+            "StartInterval": CodexUsageCacheStore.cacheAgentRefreshIntervalSeconds,
             "ProcessType": "Background",
             "StandardOutPath": "/dev/null",
             "StandardErrorPath": "/dev/null"

@@ -61,9 +61,9 @@ swift test -j 4
 Claude는 17시 05분 31초에 처음 상태 줄 이벤트를 받았지만 사용량 값은 없었습니다.
 이 버전은 Claude Code를 연결한 개별 세션에서 사용량을 전달해야 갱신됐습니다.
 
-## Claude 독립 갱신 계획
+## Claude 독립 갱신 초기 계획 (`496a600`)
 
-- 활성 목록에 Claude가 있으면 메인 선택과 관계없이 설치된 앱이 5분 주기 작업을 관리합니다.
+- 초기 구현에서는 메인 선택과 관계없이 Claude를 켜면 5분 주기 작업을 등록했습니다.
   Claude만 켜거나 끌 때 다른 서비스의 진행 중인 작업은 유지하고 숨김 모드에서는 등록하지 않습니다.
 - 기존 번들 브리지가 Claude Code 내장 `/usage`를 비대화형으로 실행합니다.
   모델 호출이 없는 결과의 현재 세션과 전체 모델 주간 한도만 채택합니다.
@@ -73,11 +73,11 @@ Claude는 17시 05분 31초에 처음 상태 줄 이벤트를 받았지만 사�
 - 격리된 CLI와 설치 fixture로 먼저 재현하고 전체 Swift 테스트, Debug 빌드, 스크립트 검사,
   설치본에서 실제 주기 갱신을 검증합니다.
 
-## 독립 갱신 구현 및 검증
+## 독립 갱신 구현 및 검증 (`496a600`)
 
 2027-01-01, 위 개발 환경에서 `b01de1b` 후속 작업본과 Claude Code 2.1.358을 사용했습니다.
 `com.dhseo.macdog.claude-usage-cache`가 번들 안의
-`macdog-claude-statusline status --write-cache`를 시작 시 및 300초 간격으로 실행합니다.
+`macdog-claude-statusline status --write-cache`를 시작 시 및 300초 간격으로 실행했습니다.
 사용자가 설치한 Claude Code에서 [내장 명령 /usage](https://code.claude.com/docs/en/commands)를
 실행하며 구독 한도가 포함된 비대화형 결과가 필요합니다. CLI의 문구나 출력 형식이 바뀌면
 조회 실패 또는 한도 미제공으로 표시될 수 있습니다.
@@ -107,3 +107,21 @@ xcrun swift build -c release -j 4 --product macdog-claude-statusline
 
 공개 릴리즈와 Finder 설치 검수는 이 변경 범위에 포함하지 않습니다.
 설치본 교체 및 주기 갱신 결과는 로컬 백업과 함께 별도로 기록합니다.
+
+## 1분 자동 갱신
+
+2027-01-01, `496a600` 후속 변경으로 Claude와 Antigravity의 LaunchAgent가
+Codex와 같은 60초 간격을 사용합니다. 기존 300초 작업은 설치본 재실행 시 교체됩니다.
+Antigravity의 캐시 누락 시 앱 재시도 간격도 120초에서 60초로 조정했습니다.
+요청 제한 시간, 캐시 만료 기준, 5시간·주간 한도와 이력 형식은 그대로입니다.
+실제 관측 시각은 macOS 실행 일정과 각 조회 소요 시간에 따라 달라집니다.
+
+- `swift test -j 4 --filter 'UserComponentInstallerTests|CodexUsageCacheRefreshPolicyTests'`는
+  첫 실행 exit 1이었습니다. 두 작업의 기존 300초 설정 및 재등록과 60초 재시도 검사에서
+  assertion 5건이 실패했습니다. 변경 후 34개 통과, exit 0입니다.
+- 위 환경에서 `swift test -j 4`는 689개 중 685개 통과, 동일한 선택 항목 4개 건너뜀,
+  실패 0개입니다. Xcode Debug 빌드와 MacDog, Claude 브리지, Antigravity CLI의
+  `xcrun swift build -c release -j 4 --product <제품명>`은 exit 0입니다.
+  기존 CoreDevice와 iOS CoreSimulator 경고가 있었습니다.
+- 개인정보 경계, 자동 시작, 복수 provider 및 설치·최종 상태 self-test가 통과했습니다.
+  실제 등록과 갱신 결과는 설치본 교체 후 로컬 백업 폴더에 기록합니다.

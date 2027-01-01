@@ -134,15 +134,15 @@ struct ClaudeUsagePreviewState: Equatable {
         if let loadIssue { return loadIssue }
         switch status(now: now) {
         case .waiting:
-            return "Claude Code에서 5분마다 구독 한도를 자동으로 확인합니다."
+            return "Claude Code에서 1분마다 구독 한도를 자동으로 확인합니다."
         case .error:
             switch cacheSnapshot?.issue?.code {
             case "claude_cli_missing":
                 return "Claude Code를 설치하고 로그인하면 자동 갱신됩니다."
             case "claude_limits_unavailable":
-                return "Claude Code의 /usage에서 구독 한도를 제공하는지 확인하세요. 5분 후 다시 조회합니다."
+                return "Claude Code의 /usage에서 구독 한도를 제공하는지 확인하세요. 1분 후 다시 조회합니다."
             case "claude_query_failed", "claude_query_timeout":
-                return "Claude Code 버전과 로그인 상태를 확인하세요. 5분 후 다시 조회합니다."
+                return "Claude Code 버전과 로그인 상태를 확인하세요. 1분 후 다시 조회합니다."
             default:
                 return "상태 줄 입력을 처리하지 못했습니다. 설정에서 Claude Code 연결을 확인하세요."
             }

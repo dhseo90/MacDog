@@ -46,7 +46,7 @@ enum GrokUsageCacheRefreshPolicy {
 enum AntigravityUsageCacheRefreshPolicy {
     static let requestTimeout: TimeInterval = 30
     static let processTimeout: TimeInterval = 40
-    static let minimumRetryInterval: TimeInterval = 120
+    static let minimumRetryInterval: TimeInterval = CodexUsageCacheRefreshPolicy.minimumRetryInterval
 
     static func shouldRunLiveRefresh(for mode: UsageProviderMode) -> Bool {
         mode == .antigravity
