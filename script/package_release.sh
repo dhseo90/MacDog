@@ -13,6 +13,7 @@ NOTES_PATH=""
 BACKGROUND_PATH=""
 DRY_RUN=0
 SKIP_BUILD=0
+PRINT_NOTES=0
 CREATE_DMG=1
 WITH_WIDGET=0
 
@@ -27,9 +28,10 @@ DMG_ICON_Y=225
 
 usage() {
   cat <<USAGE
-usage: $0 [--dry-run] [--skip-build] [--no-dmg] [--version VERSION] [--with-widget]
+usage: $0 [--dry-run | --print-notes] [--skip-build] [--no-dmg] [--version VERSION] [--with-widget]
 
 Build a GitHub Release payload.
+--print-notes writes only the release notes to stdout without building or staging.
 The generated DMG is ad-hoc signed and not notarized; release notes must say so clearly.
 The DMG is staged as a Docker-style drag-and-drop app installer.
 First launch from Applications finishes user-level setup and offers helper setup.
@@ -100,6 +102,7 @@ verify_app_bundle_version() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --print-notes) PRINT_NOTES=1 ;;
     --skip-build) SKIP_BUILD=1 ;;
     --no-dmg) CREATE_DMG=0 ;;
     --with-widget) WITH_WIDGET=1 ;;
@@ -139,7 +142,7 @@ DMG path: $DMG_PATH
 SHA-256 path: $CHECKSUM_PATH
 Release notes path: $NOTES_PATH
 Payload:
-  - MacDog.app (includes bundled codex-usage, macdog-claude-statusline bridge, and macdog-grok-usage writer)
+  - MacDog.app (includes bundled codex-usage, macdog-claude-statusline bridge and writer, macdog-grok-usage and macdog-antigravity-usage writers)
   - Applications symlink
   - Hidden DMG background artwork for drag-and-drop layout
 DMG layout:
@@ -149,7 +152,7 @@ DMG layout:
   - Applications position: {${DMG_APPLICATIONS_ICON_X}, ${DMG_ICON_Y}}
 Install style: Docker-style drag-and-drop app installer
 Drag install: drag MacDog.app to Applications, then launch MacDog.
-First launch setup: MacDog creates the user codex-usage symlink, a Codex-mode usage cache LaunchAgent, and macOS Login Item when enabled.
+First launch setup: MacDog creates the user codex-usage symlink, one usage cache LaunchAgent for each enabled provider, and macOS Login Item when enabled.
 Widget setup: default release omits WidgetKit; opt-in widget builds mirror cache only when the extension is bundled.
 First launch cleanup: MacDog can offer to eject the installer disk and delete downloaded installer files.
 Privileged helper: first launch offers MacDog-owned helper installation; Settings can install or remove it later.
@@ -463,38 +466,8 @@ create_required_styled_dmg() {
   return 1
 }
 
-cd "$ROOT_DIR"
-
-if [[ "$SKIP_BUILD" != "1" ]]; then
-  if [[ "$WITH_WIDGET" == "1" ]]; then
-    MACDOG_RELEASE_VERSION="$VERSION" MACDOG_APP_VERSION="$VERSION" ./script/build_and_run.sh --no-run --with-widget >/dev/null
-  else
-    MACDOG_RELEASE_VERSION="$VERSION" MACDOG_APP_VERSION="$VERSION" ./script/build_and_run.sh --no-run >/dev/null
-  fi
-fi
-
-verify_app_bundle_version "$APP_BUNDLE" "$VERSION"
-clean_bundle_xattrs "$APP_BUNDLE"
-if [[ "$WITH_WIDGET" == "1" ]]; then
-  ./script/verify_app_bundle.sh "$APP_BUNDLE" --with-widget >/dev/null
-else
-  ./script/verify_app_bundle.sh "$APP_BUNDLE" >/dev/null
-fi
-
-rm -rf "$STAGE_DIR"
-mkdir -p "$STAGE_DIR" "$RELEASE_ROOT"
-if [[ "$CREATE_DMG" == "1" ]]; then
-  cleanup_release_stage() {
-    rm -rf "$STAGE_DIR"
-  }
-  trap cleanup_release_stage EXIT
-fi
-
-/usr/bin/ditto --norsrc --noextattr "$APP_BUNDLE" "$STAGE_DIR/$APP_NAME.app"
-clean_bundle_xattrs "$STAGE_DIR/$APP_NAME.app"
-ln -s /Applications "$STAGE_DIR/Applications"
-generate_dmg_background "$BACKGROUND_PATH"
-/usr/bin/chflags hidden "$STAGE_DIR/.background" >/dev/null 2>&1 || true
+render_release_notes() {
+  local release_highlights usage_support first_launch_note
 
 case "$VERSION" in
   1.4.0)
@@ -566,6 +539,17 @@ HIGHLIGHTS
 HIGHLIGHTS
 )
     ;;
+  1.9.7)
+    release_highlights=$(cat <<'HIGHLIGHTS'
+## 주요 변경 사항
+
+- Claude를 메인으로 선택해도 켜 둔 Codex와 Gemini 사용량이 계속 갱신됩니다.
+- Codex, Claude, Gemini(Antigravity)는 각각 60초 간격으로 조회합니다. 실제 갱신 시각은 macOS 일정과 응답 시간에 따라 달라집니다.
+- Claude Code에 로그인하면 MacDog가 `/usage`로 한도를 조회합니다. 상태 줄은 선택 사항입니다.
+- Codex 캐시가 없어도 다른 서비스의 사용량을 확인할 수 있습니다.
+HIGHLIGHTS
+)
+    ;;
   *)
     release_highlights=$(cat <<'HIGHLIGHTS'
 ## 주요 변경 사항
@@ -593,6 +577,14 @@ SUPPORT
 SUPPORT
 )
     ;;
+  1.9.7)
+    usage_support=$(cat <<'SUPPORT'
+- 설정에서 켠 서비스별로 사용량을 표시합니다. 사용량을 합산하거나 누락된 값을 다른 서비스의 값으로 대체하지 않습니다.
+- Codex는 `codex-usage`, Claude는 `macdog-claude-statusline`, Gemini는 Antigravity CLI의 `agy usage --json`을 사용합니다.
+- Grok을 켜면 `macdog-grok-usage`가 SuperGrok과 Grok Build의 공유 주간 한도를 조회합니다.
+SUPPORT
+)
+    ;;
   *)
     usage_support='- Codex 사용량 popover와 CLI를 지원합니다.'
     ;;
@@ -602,12 +594,15 @@ case "$VERSION" in
   1.9.4)
     first_launch_note='- Finder 복사 자체는 앱을 실행하지 않습니다. `/Applications/MacDog.app` 첫 실행 시 MacDog가 터미널용 `codex-usage` symlink, 켜진 Codex/Grok usage cache LaunchAgent, macOS 로그인 항목을 사용자 설정에 맞게 마무리합니다. Claude는 기본 꺼짐인 설정 체크이며, 켜도 Codex LaunchAgent를 제거하지 않습니다.'
     ;;
+  1.9.7)
+    first_launch_note='- 복사 후 `/Applications/MacDog.app`을 처음 실행하면 터미널용 `codex-usage` 링크와 활성 서비스별 LaunchAgent를 설정합니다. 로그인 시 실행은 사용자 설정을 따릅니다.'
+    ;;
   *)
     first_launch_note='- Finder 복사 자체는 앱을 실행하지 않습니다. `/Applications/MacDog.app` 첫 실행 시 MacDog가 터미널용 `codex-usage` symlink, Codex mode 전용 usage cache LaunchAgent, macOS 로그인 항목을 사용자 설정에 맞게 마무리합니다. Claude mode에서는 Codex LaunchAgent를 제거합니다.'
     ;;
 esac
 
-cat >"$NOTES_PATH" <<NOTES
+cat <<NOTES
 # MacDog $VERSION 릴리즈 노트
 
 상태: GitHub v$VERSION unsigned/ad-hoc 배포입니다. Apple notarization은 적용되지 않았습니다.
@@ -644,6 +639,47 @@ $usage_support
 - optional 권한 도우미를 설치했다면 앱을 삭제하기 전에 MacDog 설정에서 먼저 제거합니다.
 - source checkout 삭제 경로도 사용할 수 있습니다: \`./script/uninstall.sh --with-helper\`
 NOTES
+}
+
+if [[ "$PRINT_NOTES" == "1" ]]; then
+  render_release_notes
+  exit 0
+fi
+
+cd "$ROOT_DIR"
+
+if [[ "$SKIP_BUILD" != "1" ]]; then
+  if [[ "$WITH_WIDGET" == "1" ]]; then
+    MACDOG_RELEASE_VERSION="$VERSION" MACDOG_APP_VERSION="$VERSION" ./script/build_and_run.sh --no-run --with-widget >/dev/null
+  else
+    MACDOG_RELEASE_VERSION="$VERSION" MACDOG_APP_VERSION="$VERSION" ./script/build_and_run.sh --no-run >/dev/null
+  fi
+fi
+
+verify_app_bundle_version "$APP_BUNDLE" "$VERSION"
+clean_bundle_xattrs "$APP_BUNDLE"
+if [[ "$WITH_WIDGET" == "1" ]]; then
+  ./script/verify_app_bundle.sh "$APP_BUNDLE" --with-widget >/dev/null
+else
+  ./script/verify_app_bundle.sh "$APP_BUNDLE" >/dev/null
+fi
+
+rm -rf "$STAGE_DIR"
+mkdir -p "$STAGE_DIR" "$RELEASE_ROOT"
+if [[ "$CREATE_DMG" == "1" ]]; then
+  cleanup_release_stage() {
+    rm -rf "$STAGE_DIR"
+  }
+  trap cleanup_release_stage EXIT
+fi
+
+/usr/bin/ditto --norsrc --noextattr "$APP_BUNDLE" "$STAGE_DIR/$APP_NAME.app"
+clean_bundle_xattrs "$STAGE_DIR/$APP_NAME.app"
+ln -s /Applications "$STAGE_DIR/Applications"
+generate_dmg_background "$BACKGROUND_PATH"
+/usr/bin/chflags hidden "$STAGE_DIR/.background" >/dev/null 2>&1 || true
+
+render_release_notes >"$NOTES_PATH"
 
 if [[ "$CREATE_DMG" == "1" ]]; then
   rm -f "$DMG_PATH" "$CHECKSUM_PATH"

@@ -62,7 +62,7 @@ final class UserComponentInstallerTests: XCTestCase {
         try Data("cache".utf8).write(to: usageCache)
         var calls: [[String]] = []
         let installer = UserComponentInstaller(
-            appBundleURL: URL(fileURLWithPath: "/Applications/MacDog.app", isDirectory: true),
+            appBundleURL: try makeTemporaryAppBundle(in: home),
             homeDirectory: home,
             launchctlRunner: { arguments in
                 calls.append(arguments)
@@ -87,7 +87,7 @@ final class UserComponentInstallerTests: XCTestCase {
         try Data("plist".utf8).write(to: plist)
         var calls: [[String]] = []
         let installer = UserComponentInstaller(
-            appBundleURL: URL(fileURLWithPath: "/Applications/MacDog.app", isDirectory: true),
+            appBundleURL: try makeTemporaryAppBundle(in: home),
             homeDirectory: home,
             launchctlRunner: { arguments in
                 calls.append(arguments)
@@ -113,7 +113,7 @@ final class UserComponentInstallerTests: XCTestCase {
         try fileManager.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("plist".utf8).write(to: plist)
         let installer = UserComponentInstaller(
-            appBundleURL: URL(fileURLWithPath: "/Applications/MacDog.app", isDirectory: true),
+            appBundleURL: try makeTemporaryAppBundle(in: home),
             homeDirectory: home,
             launchctlRunner: { arguments in
                 if arguments.first == "print" {
@@ -136,9 +136,10 @@ final class UserComponentInstallerTests: XCTestCase {
         try fileManager.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("plist".utf8).write(to: plist)
         let installer = UserComponentInstaller(
-            appBundleURL: URL(fileURLWithPath: "/Applications/MacDog.app", isDirectory: true),
+            appBundleURL: try makeTemporaryAppBundle(in: home),
             homeDirectory: home,
             launchctlRunner: { arguments in
+                if arguments.first == "bootstrap" { return "" }
                 throw UserComponentInstallerError.launchctlFailed(
                     arguments.joined(separator: " "),
                     "Could not find specified service"
@@ -160,9 +161,10 @@ final class UserComponentInstallerTests: XCTestCase {
         try fileManager.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("plist".utf8).write(to: plist)
         let installer = UserComponentInstaller(
-            appBundleURL: URL(fileURLWithPath: "/Applications/MacDog.app", isDirectory: true),
+            appBundleURL: try makeTemporaryAppBundle(in: home),
             homeDirectory: home,
             launchctlRunner: { arguments in
+                if arguments.first == "bootstrap" { return "" }
                 throw UserComponentInstallerError.launchctlFailed(
                     arguments.joined(separator: " "),
                     arguments.first == "print" ? "permission denied" : "bootout failed"
@@ -357,7 +359,127 @@ final class UserComponentInstallerTests: XCTestCase {
         XCTAssertFalse(fileManager.fileExists(atPath: codexPlist.path))
     }
 
-    func testAntigravityLaunchAgentInstallsAndRemovesIndependentlyWithConservativeInterval() throws {
+    func testClaudeMainRepairsOnlyEnabledWritersIncludingClaudeAlone() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        var calls: [[String]] = []
+        let installer = UserComponentInstaller(
+            appBundleURL: app, homeDirectory: home,
+            launchctlRunner: { calls.append($0); return "" }
+        )
+        let claudeOnly = UsageProviderSelection.exclusive(for: .claude)
+        let triple = claudeOnly.enabling(.codex).enabling(.antigravity)
+        let directory = home.appendingPathComponent("Library/LaunchAgents")
+        let codex = UserComponentInstaller.cacheLabel
+        let gemini = UserComponentInstaller.antigravityCacheLabel
+        let grok = UserComponentInstaller.grokCacheLabel
+        let claude = "com.dhseo.macdog.claude-usage-cache"
+        for (selection, expected) in [
+            (triple, [codex, gemini, claude]),
+            (triple.enabling(.grok).disabling(.codex), [grok, gemini, claude]),
+            (claudeOnly, [claude])
+        ] {
+            calls.removeAll()
+            try installer.synchronizeUsageCacheAgent(for: selection, mode: .claude)
+            let paths = expected.map { directory.appendingPathComponent("\($0).plist").path }
+            XCTAssertEqual(Set(calls.filter { $0.first == "bootstrap" }.compactMap(\.last)), Set(paths))
+            for label in [codex, gemini, grok, claude] {
+                let path = directory.appendingPathComponent("\(label).plist").path
+                XCTAssertEqual(fileManager.fileExists(atPath: path), expected.contains(label), label)
+            }
+        }
+    }
+
+    func testLaunchRepairsFiveMinuteJobsToMatchCodexWithClaudeMain() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        let directory = home.appendingPathComponent("Library/LaunchAgents")
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let labels = [UserComponentInstaller.claudeCacheLabel, UserComponentInstaller.antigravityCacheLabel]
+        for label in labels {
+            let previous = try PropertyListSerialization.data(
+                fromPropertyList: ["Label": label, "StartInterval": 300], format: .xml, options: 0
+            )
+            try previous.write(to: directory.appendingPathComponent("\(label).plist"))
+        }
+        var calls: [[String]] = []
+        let installer = UserComponentInstaller(appBundleURL: app, homeDirectory: home) {
+            calls.append($0)
+            return ""
+        }
+        let selection = UsageProviderSelection.exclusive(for: .claude).enabling(.codex).enabling(.antigravity)
+        try installer.synchronizeUsageCacheAgent(for: selection, mode: .claude)
+        for label in labels + [UserComponentInstaller.cacheLabel] {
+            let url = directory.appendingPathComponent("\(label).plist")
+            let plist = try XCTUnwrap(PropertyListSerialization.propertyList(
+                from: Data(contentsOf: url), format: nil
+            ) as? [String: Any])
+            XCTAssertEqual(plist["StartInterval"] as? Int, 60, label)
+            XCTAssertEqual(plist["RunAtLoad"] as? Bool, true, label)
+            XCTAssertEqual(calls.filter { $0.last == url.path }.compactMap(\.first), ["bootout", "bootstrap"])
+        }
+    }
+
+    func testClaudeJobRunsWithoutAnInteractiveSessionAndStopsWhenDisabled() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        var calls: [[String]] = []
+        let installer = UserComponentInstaller(appBundleURL: app, homeDirectory: home,
+                                               launchctlRunner: { calls.append($0); return "" })
+        let codex = UsageProviderSelection.exclusive(for: .codex)
+        let label = "com.dhseo.macdog.claude-usage-cache"
+        let path = home.appendingPathComponent("Library/LaunchAgents/\(label).plist")
+        try installer.synchronizeUsageCacheAgent(
+            for: codex.enabling(.claude), mode: .codex, previousProviders: codex.enabled
+        )
+        XCTAssertTrue(calls.allSatisfy { $0.last?.contains(label) == true })
+        XCTAssertTrue(calls.contains(["bootstrap", "gui/\(getuid())", path.path]))
+        guard fileManager.fileExists(atPath: path.path) else { return XCTFail("Claude plist missing") }
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: path), format: nil
+        ) as? [String: Any])
+        XCTAssertEqual(plist["Label"] as? String, label)
+        XCTAssertEqual(plist["ProgramArguments"] as? [String], [
+            app.appendingPathComponent("Contents/MacOS/macdog-claude-statusline").path, "status", "--write-cache"
+        ])
+        XCTAssertEqual(plist["RunAtLoad"] as? Bool, true)
+        XCTAssertEqual(plist["StartInterval"] as? Int, 60)
+        calls.removeAll()
+        try installer.synchronizeUsageCacheAgent(
+            for: codex, mode: .codex, previousProviders: codex.enabling(.claude).enabled
+        )
+        XCTAssertTrue(calls.allSatisfy { $0.last?.contains(label) == true })
+        XCTAssertFalse(fileManager.fileExists(atPath: path.path))
+        XCTAssertTrue(calls.contains(["bootout", "gui/\(getuid())/\(label)"]))
+        try installer.synchronizeUsageCacheAgent(for: codex, mode: .claude)
+        XCTAssertFalse(fileManager.fileExists(atPath: path.path))
+    }
+
+    func testFailureOfAnotherJobDoesNotBlockClaudeRegistration() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        var started = [String]()
+        let installer = UserComponentInstaller(appBundleURL: app, homeDirectory: home) { args in
+            guard args.first == "bootstrap", let path = args.last else { return "" }
+            if path.hasSuffix(UserComponentInstaller.cacheLabel + ".plist") {
+                throw UserComponentInstallerError.launchctlFailed("bootstrap", "fixture")
+            }
+            started.append(URL(fileURLWithPath: path).lastPathComponent)
+            return ""
+        }
+        let selected = UsageProviderSelection.exclusive(for: .codex).enabling(.claude).enabling(.antigravity)
+        XCTAssertThrowsError(try installer.synchronizeUsageCacheAgent(for: selected, mode: .codex))
+        XCTAssertEqual(Set(started), [
+            UserComponentInstaller.claudeCacheLabel + ".plist",
+            UserComponentInstaller.antigravityCacheLabel + ".plist"
+        ])
+    }
+
+    func testAntigravityLaunchAgentInstallsAndRemovesIndependentlyWithOneMinuteInterval() throws {
         let home = try makeTemporaryHome()
         defer { try? fileManager.removeItem(at: home) }
         let app = try makeTemporaryAppBundle(in: home)
@@ -393,7 +515,7 @@ final class UserComponentInstallerTests: XCTestCase {
             PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
         )
         XCTAssertEqual(plist["Label"] as? String, UserComponentInstaller.antigravityCacheLabel)
-        XCTAssertEqual(plist["StartInterval"] as? Int, 300)
+        XCTAssertEqual(plist["StartInterval"] as? Int, 60)
         XCTAssertEqual(
             plist["ProgramArguments"] as? [String],
             [
@@ -529,7 +651,7 @@ final class UserComponentInstallerTests: XCTestCase {
         let app = home.appendingPathComponent("Applications/MacDog.app", isDirectory: true)
         let macos = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
         try fileManager.createDirectory(at: macos, withIntermediateDirectories: true)
-        for name in ["codex-usage", "macdog-grok-usage", "macdog-antigravity-usage"] {
+        for name in ["macdog-claude-statusline", "codex-usage", "macdog-grok-usage", "macdog-antigravity-usage"] {
             let url = macos.appendingPathComponent(name)
             try Data("#!/bin/sh\nexit 0\n".utf8).write(to: url)
             try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)

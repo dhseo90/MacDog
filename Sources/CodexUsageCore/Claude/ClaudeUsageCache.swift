@@ -45,6 +45,10 @@ public struct ClaudeUsageCacheSnapshot: Codable, Equatable, Sendable {
         self.issue = issue
     }
 
+    fileprivate var latestResultAt: Int {
+        max(lastUsageObservedAt ?? 0, issue?.recordedAt ?? 0)
+    }
+
     public func status(now: Date = Date()) -> ClaudeUsageCacheStatus {
         if issue != nil { return .error }
         guard usage != nil, lastUsageObservedAt != nil else { return .waiting }
@@ -202,6 +206,9 @@ public struct ClaudeUsageCacheStore {
     ) throws {
         try withFileLock(type: Int16(F_WRLCK)) {
             let existing = try? readCacheUnlocked()
+            // A status line without limits may arrive while /usage is running.
+            // Only a newer observation or failure supersedes a completed query.
+            if let existing, existing.latestResultAt > incoming.observedAt { return }
             let persistedUsage = incoming.hasUsageData ? incoming : existing?.usage
             let usageObservedAt = incoming.hasUsageData
                 ? incoming.observedAt
@@ -227,11 +234,11 @@ public struct ClaudeUsageCacheStore {
             }
 
             try write(ClaudeUsageCacheSnapshot(
-                lastEventAt: incoming.observedAt,
+                lastEventAt: max(existing?.lastEventAt ?? 0, incoming.observedAt),
                 lastUsageObservedAt: usageObservedAt,
                 staleAfterSeconds: staleAfterSeconds,
                 usage: persistedUsage,
-                issue: nil
+                issue: incoming.hasUsageData ? nil : existing?.issue
             ))
         }
     }
@@ -243,8 +250,9 @@ public struct ClaudeUsageCacheStore {
     ) throws {
         try withFileLock(type: Int16(F_WRLCK)) {
             let existing = try? readCacheUnlocked()
+            if let existing, existing.latestResultAt > timestamp { return }
             try write(ClaudeUsageCacheSnapshot(
-                lastEventAt: timestamp,
+                lastEventAt: max(existing?.lastEventAt ?? 0, timestamp),
                 lastUsageObservedAt: existing?.lastUsageObservedAt,
                 staleAfterSeconds: staleAfterSeconds,
                 usage: existing?.usage,
@@ -304,6 +312,7 @@ public struct ClaudeUsageCacheStore {
         case "status_line_decode_failed",
              "invalid_usage_percent",
              "invalid_reset_timestamp",
+             "claude_cli_missing", "claude_query_timeout", "claude_query_failed", "claude_limits_unavailable",
              "status_line_too_large":
             return code
         default:

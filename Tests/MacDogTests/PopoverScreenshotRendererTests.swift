@@ -175,6 +175,37 @@ final class PopoverScreenshotRendererTests: XCTestCase {
         XCTAssertGreaterThan(image.tiffRepresentation?.count ?? 0, 100)
     }
 
+    func testClaudeMainWithCodexAndAntigravityRendersConnectionAndReadyStates() throws {
+        let timestamp = MacDogDemoData.readmeScreenshotTimestamp
+        let now = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let selection = UsageProviderSelection.exclusive(for: .claude).enabling(.codex).enabling(.antigravity)
+        let demo = MacDogDemoData.state(selection: selection, now: timestamp)
+        let waiting = ClaudeUsagePreviewState(isEnabled: true, cacheSnapshot: nil, history: .empty, loadIssue: nil)
+        let gemini = AntigravityUsagePreviewState(
+            isEnabled: true,
+            cacheSnapshot: AntigravityUsageCacheSnapshot(
+                fetchedAt: timestamp, lastUsageObservedAt: timestamp, staleAfterSeconds: 600,
+                weekly: try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.82, resetsAt: timestamp + 120_000)),
+                fiveHour: try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.67, resetsAt: timestamp + 900)),
+                issue: nil
+            ),
+            history: .empty, loadIssue: nil
+        )
+        for preview in [waiting, Self.claudePreview(now: now)] {
+            let state = UsageMonitorState(
+                report: demo.report, cacheSnapshot: nil, errorMessage: nil,
+                claudeUsagePreview: preview, antigravityUsage: gemini,
+                usageProviderMode: .claude, usageProviderSelection: selection
+            )
+            let gauges = CombinedUsageGauges.make(state: state, now: now)
+            XCTAssertEqual(gauges.groups.map(\.provider), [.claude, .codex, .antigravity])
+            XCTAssertEqual(gauges.items.count, preview.showsStatusLineBridge ? 4 : 5)
+            let view = UsagePopoverView(state: state, now: now)
+            let image = render(view: view, size: MacDogPopoverLayout.outerSize, scale: 2)
+            XCTAssertGreaterThan(image.tiffRepresentation?.count ?? 0, 100)
+        }
+    }
+
     func testClaudeUsageWaitingPartialReadyStaleAndErrorStatesRender() throws {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
         let previews = [

@@ -5,7 +5,6 @@ struct ClaudeUsagePanel: View {
     let preview: ClaudeUsagePreviewState
     let now: Date
     let showsWeeklyGraph: Bool
-    private let connectionGuide = ClaudeStatusLineConnectionGuide.bundled
 
     init(
         preview: ClaudeUsagePreviewState,
@@ -19,7 +18,13 @@ struct ClaudeUsagePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            statusHeader
+            if preview.showsStatusLineBridge {
+                Label("Claude Code 연결", systemImage: "link.badge.plus")
+                    .font(.caption.weight(.semibold))
+                ClaudeStatusLineConnectionActions()
+            } else {
+                statusHeader
+            }
             if let weekly = preview.currentWindow(.sevenDay, now: now),
                let weeklyWindow = ClaudeWeeklyRemainingHistoryAdapter.weeklyWindow(weekly) {
                 if showsWeeklyGraph {
@@ -39,8 +44,11 @@ struct ClaudeUsagePanel: View {
                     )
                 }
                 paceSummary
-            } else {
-                waitingContent
+            } else if !preview.showsStatusLineBridge {
+                Text(preview.waitingDetail(now: now))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityIdentifier("claude-usage-detail")
@@ -86,34 +94,6 @@ struct ClaudeUsagePanel: View {
         case .unavailable:
             return "주간 pace 계산 안 함"
         }
-    }
-
-    private var waitingContent: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label(
-                preview.loadIssue == nil ? "연결 대기" : "cache 확인 필요",
-                systemImage: preview.loadIssue == nil ? "link.badge.plus" : "exclamationmark.triangle"
-            )
-            .font(.callout.weight(.medium))
-            Text(preview.loadIssue ?? "status line 연결 후 첫 응답부터 주간 사용량이 표시됩니다.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if preview.showsStatusLineBridge {
-                Text(connectionGuide.standaloneCommand)
-                    .font(.caption2.monospaced())
-                    .textSelection(.enabled)
-                    .lineLimit(2)
-                Button("연결 명령 복사") {
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    pasteboard.setString(connectionGuide.standaloneCommand, forType: .string)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-        }
-        .padding(.vertical, 12)
     }
 
     private var statusSystemImage: String {

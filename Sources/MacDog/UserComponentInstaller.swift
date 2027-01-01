@@ -4,6 +4,7 @@ import Foundation
 
 struct UserComponentInstaller {
     static let cacheLabel = "com.dhseo.macdog.usage-cache"
+    static let claudeCacheLabel = "com.dhseo.macdog.claude-usage-cache"
     static let grokCacheLabel = "com.dhseo.macdog.grok-usage-cache"
     static let antigravityCacheLabel = "com.dhseo.macdog.antigravity-usage-cache"
     static let firstRunHelperPromptDismissedKey = "firstRunHelperPromptDismissed"
@@ -59,85 +60,92 @@ struct UserComponentInstaller {
     }
 
     static func cacheAgentAction(for mode: UsageProviderMode) -> UsageCacheAgentAction {
-        mode == .codex ? .install : .remove
+        cacheAgentAction(for: .exclusive(for: mode))
     }
 
     static func grokCacheAgentAction(for mode: UsageProviderMode) -> UsageCacheAgentAction {
-        mode == .grok ? .install : .remove
+        grokCacheAgentAction(for: .exclusive(for: mode))
     }
 
     static func cacheAgentAction(for selection: UsageProviderSelection) -> UsageCacheAgentAction {
-        selection.includesCodex ? .install : .remove
+        UsageCacheAgentAction(.codex, enabled: selection.enabled)
     }
 
     static func grokCacheAgentAction(for selection: UsageProviderSelection) -> UsageCacheAgentAction {
-        selection.includesGrok ? .install : .remove
+        UsageCacheAgentAction(.grok, enabled: selection.enabled)
     }
 
     static func antigravityCacheAgentAction(for mode: UsageProviderMode) -> UsageCacheAgentAction {
-        mode == .antigravity ? .install : .remove
+        antigravityCacheAgentAction(for: .exclusive(for: mode))
     }
 
     static func antigravityCacheAgentAction(for selection: UsageProviderSelection) -> UsageCacheAgentAction {
-        selection.includesAntigravity ? .install : .remove
+        UsageCacheAgentAction(.antigravity, enabled: selection.enabled)
     }
 
     func synchronizeUsageCacheAgent(for mode: UsageProviderMode) throws {
-        try synchronizeUsageCacheAgent(for: Self.exclusiveVisibleSelection(for: mode), mode: mode)
+        try synchronizeUsageCacheAgent(for: .exclusive(for: mode))
     }
 
     func synchronizeUsageCacheAgent(
         for selection: UsageProviderSelection,
-        mode: UsageProviderMode? = nil
+        mode: UsageProviderMode? = nil,
+        previousProviders: UsageProviderMask? = nil
     ) throws {
         guard Self.shouldManage(appBundleURL: appBundleURL, homeDirectory: homeDirectory) else { return }
-        let hideVisibleWriters = mode == .claude
-        let cacheAction: UsageCacheAgentAction = hideVisibleWriters
-            ? .remove
-            : Self.cacheAgentAction(for: selection)
-        let grokAction: UsageCacheAgentAction = hideVisibleWriters
-            ? .remove
-            : Self.grokCacheAgentAction(for: selection)
-        let antigravityAction: UsageCacheAgentAction = hideVisibleWriters
-            ? .remove
-            : Self.antigravityCacheAgentAction(for: selection)
-        switch cacheAction {
-        case .install:
-            try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
-            try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
-            try installCacheLaunchAgentIfNeeded()
-        case .remove:
-            try removeCacheLaunchAgentIfPresent()
+        let enabled = selection.cacheAgentProviders(for: mode)
+        // Repair all jobs at launch. A settings change should only touch the affected writers.
+        let changes = previousProviders.map { enabled.symmetricDifference($0) } ?? .visible
+        let jobs: [(UsageProviderMask, () throws -> Void, () throws -> Void)] = [
+            (.codex, installCacheLaunchAgentIfNeeded, removeCacheLaunchAgentIfPresent),
+            (.grok, installGrokCacheLaunchAgentIfNeeded, removeGrokCacheLaunchAgentIfPresent),
+            (.antigravity, installAntigravityCacheLaunchAgentIfNeeded, removeAntigravityCacheLaunchAgentIfPresent),
+            (.claude, installClaudeCacheLaunchAgent, removeClaudeCacheLaunchAgent)
+        ]
+        var firstError: Error?
+        for (provider, install, remove) in jobs where changes.contains(provider) {
+            do {
+                switch UsageCacheAgentAction(provider, enabled: enabled) {
+                case .install:
+                    try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
+                    try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
+                    try install()
+                case .remove:
+                    try remove()
+                }
+            } catch {
+                if firstError == nil { firstError = error }
+            }
         }
-        switch grokAction {
-        case .install:
-            try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
-            try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
-            try installGrokCacheLaunchAgentIfNeeded()
-        case .remove:
-            try removeGrokCacheLaunchAgentIfPresent()
-        }
-        switch antigravityAction {
-        case .install:
-            try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
-            try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
-            try installAntigravityCacheLaunchAgentIfNeeded()
-        case .remove:
-            try removeAntigravityCacheLaunchAgentIfPresent()
-        }
+        if let firstError { throw firstError }
     }
 
-    private static func exclusiveVisibleSelection(for mode: UsageProviderMode) -> UsageProviderSelection {
-        switch mode {
-        case .codex, .grok, .antigravity:
-            UsageProviderSelection.normalized(
-                enabledRaw: UsageProviderSelection.mask(for: mode).rawValue,
-                main: mode,
-                detailGraphVisible: true
-            )
-        case .claude:
-            .default
+    private var claudeCachePlistURL: URL {
+        launchAgentDirectoryURL.appendingPathComponent("\(Self.claudeCacheLabel).plist")
+    }
+
+    private func installClaudeCacheLaunchAgent() throws {
+        let cli = appBundleURL.appendingPathComponent("Contents/MacOS/macdog-claude-statusline")
+        guard fileManager.isExecutableFile(atPath: cli.path) else {
+            throw UserComponentInstallerError.missingBundledClaudeCLI(cli.path)
         }
+        let plist: [String: Any] = [
+            "Label": Self.claudeCacheLabel,
+            "ProgramArguments": [cli.path, "status", "--write-cache"],
+            "RunAtLoad": true,
+            "StartInterval": CodexUsageCacheStore.cacheAgentRefreshIntervalSeconds,
+            "ProcessType": "Background",
+            "StandardOutPath": "/dev/null",
+            "StandardErrorPath": "/dev/null"
+        ]
+        try installLaunchAgentPlist(
+            PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
+            at: claudeCachePlistURL
+        )
+    }
+
+    private func removeClaudeCacheLaunchAgent() throws {
+        try removeLaunchAgentIfPresent(label: Self.claudeCacheLabel, plistURL: claudeCachePlistURL)
     }
 
     static func cachePlistData(
@@ -490,10 +498,15 @@ struct UserComponentInstaller {
 enum UsageCacheAgentAction: Equatable {
     case install
     case remove
+
+    init(_ provider: UsageProviderMask, enabled: UsageProviderMask) {
+        self = enabled.contains(provider) ? .install : .remove
+    }
 }
 
 enum UserComponentInstallerError: LocalizedError, Equatable {
     case missingBundledCLI(String)
+    case missingBundledClaudeCLI(String)
     case missingBundledGrokCLI(String)
     case missingBundledAntigravityCLI(String)
     case cliSymlinkConflict(path: String, existingTarget: String?)
@@ -503,6 +516,8 @@ enum UserComponentInstallerError: LocalizedError, Equatable {
         switch self {
         case .missingBundledCLI(let path):
             return "번들 내부 codex-usage 실행 파일을 찾을 수 없습니다: \(path)"
+        case .missingBundledClaudeCLI(let path):
+            return "번들 내부 Claude 사용량 실행 파일을 찾을 수 없습니다. \(path)"
         case .missingBundledGrokCLI(let path):
             return "번들 내부 macdog-grok-usage 실행 파일을 찾을 수 없습니다: \(path)"
         case .missingBundledAntigravityCLI(let path):

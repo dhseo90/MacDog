@@ -33,11 +33,12 @@ struct UsageProviderWorkDiff: Equatable, Sendable {
         currentMode: UsageProviderMode,
         currentSelection: UsageProviderSelection
     ) -> UsageProviderWorkDiff {
-        let claudeInvolved = previousMode == .claude || currentMode == .claude
+        let wasHidden = previousSelection.isLegacyClaudeMode(previousMode)
+        let isHidden = currentSelection.isLegacyClaudeMode(currentMode)
         let modeChanged = previousMode != currentMode
 
-        if claudeInvolved {
-            guard modeChanged else { return .none }
+        if wasHidden || isHidden {
+            guard wasHidden != isHidden else { return .none }
             return UsageProviderWorkDiff(
                 cancelNotifications: true,
                 cancelCodexRefresh: true,
@@ -49,13 +50,13 @@ struct UsageProviderWorkDiff: Equatable, Sendable {
 
         let previousRuntime = previousSelection.main
         let currentRuntime = currentSelection.main
-        let enabledChanged = previousSelection.enabled != currentSelection.enabled
+        let agentsChanged = previousSelection.enabled != currentSelection.enabled
         return UsageProviderWorkDiff(
             cancelNotifications: previousRuntime != currentRuntime || modeChanged,
             cancelCodexRefresh: previousSelection.includesCodex && !currentSelection.includesCodex,
             cancelGrokRefresh: previousSelection.includesGrok && !currentSelection.includesGrok,
             cancelAntigravityRefresh: previousSelection.includesAntigravity && !currentSelection.includesAntigravity,
-            synchronizeCacheAgents: enabledChanged
+            synchronizeCacheAgents: agentsChanged
         )
     }
 }

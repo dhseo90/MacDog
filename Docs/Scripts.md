@@ -9,7 +9,7 @@
 | `script/check.sh` | 표준 로컬 검증 전체 실행 | Swift test, build, v1.6.0 Codex Usage & Reset Credits 계약, packaging dry-run, 일부 상태 조회. 기본 모드는 앱을 실행할 수 있고 `--no-run`은 실행하지 않습니다. `MACDOG_APP_VERSION` 또는 `MACDOG_RELEASE_VERSION`이 없으면 실패합니다. |
 | `script/build_and_run.sh` | MacDog 앱 번들 빌드와 실행 | `dist/MacDog.app`을 만들고 옵션에 따라 앱을 실행합니다. `--version`, `MACDOG_APP_VERSION`, `MACDOG_RELEASE_VERSION` 중 하나로 앱 번들 버전을 반드시 명시해야 합니다. |
 | `script/install.sh` | 개발용 로컬 설치 | `~/Applications/MacDog.app`, `~/bin/codex-usage`, user LaunchAgent, 앱 cache 경로를 만듭니다. `MACDOG_APP_VERSION` 또는 `MACDOG_RELEASE_VERSION`이 없으면 실패합니다. helper 설치 옵션은 관리자 권한이 필요합니다. |
-| `script/uninstall.sh` | 개발용 로컬 삭제 | 앱, CLI symlink, user LaunchAgent, `usage.json` snapshot, Claude/Grok cache/lock과 widget mirror를 제거합니다. 주간/5시간/reset-window와 Claude/Grok 그래프 history는 보존합니다. cache logs는 남을 수 있습니다. 기본값은 UserDefaults와 optional helper를 유지합니다. |
+| `script/uninstall.sh` | 개발용 로컬 삭제 | 앱, CLI symlink, Claude 전용 작업을 포함한 user LaunchAgent, `usage.json` snapshot, Claude/Grok cache/lock과 widget mirror를 제거합니다. 주간/5시간/reset-window와 Claude/Grok 그래프 history는 보존합니다. cache logs는 남을 수 있습니다. 기본값은 UserDefaults와 optional helper를 유지합니다. |
 | `script/package_release.sh` | GitHub Release 후보 DMG 생성 | `MACDOG_RELEASE_VERSION` 또는 `--version`이 없으면 실패합니다. `dist/release`에 drag-and-drop 배경이 포함된 DMG 후보와 checksum을 만들고, 앱 번들 버전이 release version과 다르면 실패합니다. staging 폴더는 검증 후 남기지 않습니다. signing/notarization은 별도 workflow gate입니다. |
 | `script/configure_github_public_repo_settings.sh` | GitHub public release 서버 설정 적용 | 기본은 dry-run입니다. `--apply`는 Actions/security 설정을 변경하고, `--make-public`은 추가 확인값이 있을 때만 repo 공개 전환을 수행합니다. |
 | `script/configure_github_branch_protection.sh` | GitHub `main` 보호 규칙 적용 | 기본은 dry-run입니다. `--apply`는 GitHub repo 설정을 변경하며 public repo 또는 private branch protection 가능 plan이 필요합니다. |
@@ -71,7 +71,7 @@ Node.js/npm이 없는 환경에서는 Node.js/npm 설치가 필요합니다. 전
 | `script/verify_public_repo_guardrails.sh` | public repo guardrail 검증 | 필수 문서, CODEOWNERS, Dependabot, Actions 권한, workflow action allowlist, secret/대형 파일/생성 산출물 추적 여부를 확인합니다. |
 | `script/verify_readme_screenshots.sh` | README 이미지 hygiene/freshness 검증 | README가 참조하는 공식 이미지, 임시 이미지 삭제 상태, README renderer 산출물과 커밋 이미지의 일치 여부를 확인합니다. GitHub Actions에서는 SwiftUI PNG rasterization 차이를 피하기 위해 렌더 산출물과 이미지 크기까지 확인하고, byte 일치는 로컬 또는 `MACDOG_README_SCREENSHOT_STRICT=1`에서 강제합니다. |
 | `script/verify_release_workflow.sh` | GitHub release workflow 검증 | release candidate, version/tag/target/asset readback을 포함한 draft, stable workflow gate를 확인합니다. |
-| `script/verify_release_final_state.sh --version <version>` | 릴리즈 smoke 종료 상태 검증 | `/Applications/MacDog.app` 버전과 app/CLI/Claude bridge 실행 파일, `~/Applications`·Desktop·모든 git worktree `dist`·`/private/tmp/macdog-*` 중복 앱, stale `~/bin/codex-usage` symlink, provider mode와 불일치한 usage cache LaunchAgent plist/loaded job, 실제 로그인 항목 status, `/Volumes/MacDog*` 잔여 마운트를 읽기 전용으로 확인합니다. |
+| `script/verify_release_final_state.sh --version <version>` | 릴리즈 smoke 종료 상태 검증 | `/Applications/MacDog.app` 버전과 app/CLI/Claude bridge 실행 파일, `~/Applications`·Desktop·모든 git worktree `dist`·`/private/tmp/macdog-*` 중복 앱, stale `~/bin/codex-usage` symlink, 활성 서비스별 LaunchAgent 설정과 실제 등록(실행 파일·인자·60초 주기), 비활성 작업 잔존 여부, 실제 로그인 항목 status, `/Volumes/MacDog*` 잔여 마운트를 읽기 전용으로 확인합니다. |
 | `script/verify_menu_bar_character.sh` | 메뉴바 캐릭터 기준선 검증 | menu bar image가 현재 desktop pet run-right 프레임에서 파생되는지 확인합니다. |
 | `script/verify_runtime_contract.sh` | runtime sampling 계약 검증 | runtime smoke 명령과 문서의 연결을 확인합니다. |
 | `script/verify_explicit_version_contract.sh` | 명시 버전 계약 검증 | `check.sh`, `build_and_run.sh`, `install.sh`, `package_release.sh`가 버전 없이 실행될 때 실패하고, 명시 버전이 있을 때 dry-run 문구가 맞는지 확인합니다. |
@@ -104,7 +104,7 @@ Node.js/npm이 없는 환경에서는 Node.js/npm 설치가 필요합니다. 전
 
 | Script | 의미 | 영향 |
 | --- | --- | --- |
-| `script/verify_install_state.sh` | 현재 설치 상태 조회 | 설치된 app/CLI/Claude bridge, CLI symlink, Codex mode 전용 LaunchAgent와 Claude mode 제거 상태, WidgetKit mirror 인자, 실행 중인 앱 경로, 실제 로그인 항목 status, payload freshness를 읽습니다. `--explain-current-dist`는 설치본과 `dist/MacDog.app`이 다를 때 변경/추가/삭제 payload 경로를 요약하고, `--expect-installed`는 기본 로그인 실행 설정이 켜져 있으면 실제 status가 `enabled`인지 확인합니다. `--self-test`는 이 요약/상태 조회 경로를 fixture로 검증합니다. |
+| `script/verify_install_state.sh` | 현재 설치 상태 조회 | 설치된 app/CLI/Claude bridge, CLI symlink, 활성 provider별 LaunchAgent의 등록 상태와 60초 주기, WidgetKit mirror 인자, 실행 중인 앱 경로, 실제 로그인 항목 status, payload freshness를 읽습니다. `--explain-current-dist`는 설치본과 `dist/MacDog.app`이 다를 때 변경/추가/삭제 payload 경로를 요약하고, `--expect-installed`는 기본 로그인 실행 설정이 켜져 있으면 실제 status가 `enabled`인지 확인합니다. `--self-test`는 이 요약/상태 조회 경로를 fixture로 검증합니다. |
 | `script/verify_privileged_helper_state.sh` | helper 설치/로드 상태 조회 | `/Library` helper 파일, LaunchDaemon plist, launchd load 상태를 읽습니다. |
 | `script/verify_privileged_helper_xpc.sh` | helper 연결 진단 | 기본은 read-only 조회입니다. `--set 0` 또는 `--set 1`과 `--restore`를 주면 `SleepDisabled` 변경 후 복구합니다. |
 | `script/verify_privileged_helper_preflight.sh` | helper 설치 전 안전 점검 | helper dry-run, bundle 상태, 현재 helper 상태, 연결 진단 경로를 묶어 확인합니다. |
@@ -128,6 +128,7 @@ Node.js/npm이 없는 환경에서는 Node.js/npm 설치가 필요합니다. 전
 | Script | 의미 | 영향 |
 | --- | --- | --- |
 | `MACDOG_RELEASE_VERSION=<version> script/package_release.sh --dry-run` | release packaging 계획 출력 | 파일을 만들지 않고 DMG 구성과 gate를 보여줍니다. |
+| `script/package_release.sh --version <version> --print-notes` | 배포 본문 확인 | 빌드나 파일 생성 없이 실제 릴리즈 노트와 같은 본문을 출력합니다. |
 | `MACDOG_RELEASE_VERSION=<version> script/package_release.sh --skip-build --no-dmg` | staging 폴더만 생성 | `dist/release/MacDog-<version>`을 만들고 숨김 DMG 배경 이미지를 포함합니다. |
 | `MACDOG_RELEASE_VERSION=<version> script/package_release.sh` | DMG와 checksum 생성 | drag-and-drop 배경과 Finder icon layout이 적용된 `dist/release/MacDog-<version>.dmg`와 `.sha256`을 만듭니다. styled DMG 생성이 실패하면 plain DMG로 대체하지 않고 실패합니다. |
 | `script/verify_release_packaging.sh` | release packaging 구조 검증 | staging payload, Applications symlink, legacy command payload 미포함, release note, checksum, DMG 무결성을 확인합니다. |

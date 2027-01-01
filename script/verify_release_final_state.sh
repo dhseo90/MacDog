@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="MacDog"
 BUNDLE_ID="com.dhseo.macdog.MacDog"
 LOGIN_LAUNCH_KEY="loginLaunchEnabled"
-USAGE_PROVIDER_MODE_KEY="usageProviderMode"
+source "$ROOT_DIR/script/lib/usage_provider.sh"
 VERSION=""
 SELF_TEST=0
 SELF_TEST_TMP=""
@@ -36,8 +36,8 @@ Verify the local machine is clean after release smoke:
   - no MacDog DMG volumes remain mounted
   - dist/MacDog.app was cleaned up after packaging smoke
   - installed app CFBundleShortVersionString matches VERSION
-  - installed app includes runnable MacDog, codex-usage, macdog-claude-statusline, and macdog-grok-usage executables
-  - usage cache LaunchAgent plist and loaded job are absent or point at an executable installed app CLI
+  - installed app includes runnable MacDog, codex-usage, macdog-claude-statusline, macdog-grok-usage, and macdog-antigravity-usage executables
+  - each enabled usage writer has a matching 60-second plist and loaded job, disabled writers have neither
 USAGE
 }
 
@@ -65,46 +65,10 @@ plist_value() {
   /usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null
 }
 
-loaded_cache_executable() {
-  "$LAUNCHCTL" print "gui/$USER_ID/$CACHE_LABEL" 2>/dev/null | /usr/bin/awk '
-    /^[[:space:]]*program = / {
-      sub(/^[[:space:]]*program = /, "")
-      print
-      exit
-    }
-  '
-}
-
-validate_cache_executable() {
-  local source="$1"
-  local executable="$2"
-  local expected_cache_executable="$installed_app/Contents/MacOS/codex-usage"
-
-  if [[ -z "$executable" ]]; then
-    failures+=("usage cache LaunchAgent executable missing: $source")
-  elif [[ "$executable" == "$USER_APPLICATIONS_DIR/$APP_NAME.app/"* ]]; then
-    failures+=("stale usage cache LaunchAgent points to duplicate user app: $source -> $executable")
-  elif [[ "$executable" != "$expected_cache_executable" ]]; then
-    failures+=("usage cache LaunchAgent executable mismatch: expected $expected_cache_executable, got $executable")
-  elif [[ ! -x "$executable" ]]; then
-    failures+=("usage cache LaunchAgent executable is not runnable: $executable")
-  fi
-}
-
 login_launch_enabled() {
   local value
   value="$(/usr/bin/defaults read "$BUNDLE_ID" "$LOGIN_LAUNCH_KEY" 2>/dev/null || true)"
   [[ -z "$value" || "$value" == "1" || "$value" == "true" || "$value" == "TRUE" || "$value" == "YES" ]]
-}
-
-usage_provider_mode() {
-  if [[ -n "${MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE:-}" ]]; then
-    [[ "$MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE" == "claude" ]] && printf 'claude' || printf 'codex'
-    return 0
-  fi
-  local value
-  value="$(/usr/bin/defaults read "$BUNDLE_ID" "$USAGE_PROVIDER_MODE_KEY" 2>/dev/null || true)"
-  [[ "$value" == "claude" ]] && printf 'claude' || printf 'codex'
 }
 
 login_item_status_from_output() {
@@ -288,49 +252,6 @@ SCRIPT
   done
 }
 
-write_fixture_cache_plist() {
-  local plist="$1"
-  local executable="$2"
-  mkdir -p "$(dirname "$plist")"
-  cat >"$plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$executable</string>
-    <string>status</string>
-    <string>--write-cache</string>
-  </array>
-</dict>
-</plist>
-PLIST
-}
-
-write_fixture_launchctl() {
-  local launchctl="$1"
-  local mode="$2"
-  local program="$3"
-  cat >"$launchctl" <<SCRIPT
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ "\${1:-}" != "print" ]]; then
-  exit 64
-fi
-if [[ "$mode" == "missing" ]]; then
-  echo 'Bad request.' >&2
-  exit 113
-fi
-cat <<OUTPUT
-gui/501/$CACHE_LABEL = {
-  program = $program
-}
-OUTPUT
-SCRIPT
-  chmod +x "$launchctl"
-}
-
 write_fixture_sfltool() {
   local sfltool="$1"
   local app="$2"
@@ -364,6 +285,7 @@ expect_failure() {
 }
 
 run_self_test() {
+  source "$ROOT_DIR/script/lib/usage_agent_fixture.sh"
   local tmp
   SELF_TEST_TMP="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/macdog-final-state-test.XXXXXX")"
   tmp="$SELF_TEST_TMP"
@@ -376,9 +298,12 @@ run_self_test() {
   export MACDOG_RELEASE_FINAL_DESKTOP_DIR="$tmp/Desktop"
   export MACDOG_RELEASE_FINAL_TEMP_ROOT="$tmp/Temp"
   export MACDOG_RELEASE_FINAL_WORKTREE_LIST_FILE="$tmp/worktrees"
+  export MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE=codex
+  export MACDOG_RELEASE_FINAL_LAUNCHCTL="$tmp/launchctl"
   write_fixture_app "$tmp/Applications/$APP_NAME.app" "9.9.9"
-  write_fixture_cache_plist "$tmp/LaunchAgents/$CACHE_PLIST_NAME" "$tmp/Applications/$APP_NAME.app/Contents/MacOS/codex-usage"
-  write_fixture_launchctl "$tmp/launchctl" "missing" "$tmp/Applications/$APP_NAME.app/Contents/MacOS/codex-usage"
+  local bin="$tmp/Applications/$APP_NAME.app/Contents/MacOS"
+  write_fixture_agent "$tmp" usage-cache "$bin/codex-usage" --timeout 15
+  write_fixture_launchctl "$tmp/launchctl"
   write_fixture_sfltool "$tmp/sfltool" "$tmp/Applications/$APP_NAME.app"
 
   local parsed_status
@@ -390,6 +315,30 @@ run_self_test() {
 
   parsed_status="$(login_item_status_from_output 'login-item:error unavailable')"
   [[ "$parsed_status" == "unknown" ]] || die "self-test missing release login item unknown fallback"
+
+  local claude="com.dhseo.macdog.claude-usage-cache" gemini="com.dhseo.macdog.antigravity-usage-cache"
+  local -a combined=(env
+    MACDOG_RELEASE_FINAL_APPLICATIONS_DIR="$tmp/Applications"
+    MACDOG_RELEASE_FINAL_USER_APPLICATIONS_DIR="$tmp/UserApplications"
+    MACDOG_RELEASE_FINAL_DIST_DIR="$tmp/dist"
+    MACDOG_RELEASE_FINAL_VOLUMES_DIR="$tmp/Volumes"
+    MACDOG_RELEASE_FINAL_BIN_DIR="$tmp/bin"
+    MACDOG_RELEASE_FINAL_LAUNCH_AGENTS_DIR="$tmp/LaunchAgents"
+    MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE=claude
+    MACDOG_RELEASE_FINAL_USAGE_ENABLED_PROVIDER_MASK=13
+    "$0" --version 9.9.9)
+  expect_failure "${combined[@]}"
+  write_fixture_agent "$tmp" claude-usage-cache "$bin/macdog-claude-statusline"
+  write_fixture_agent "$tmp" antigravity-usage-cache "$bin/macdog-antigravity-usage" --timeout 30
+  expect_success "${combined[@]}"
+  /usr/bin/plutil -replace StartInterval -integer 300 "$tmp/LaunchAgents/$gemini.plist"
+  expect_failure "${combined[@]}"
+  /usr/bin/plutil -replace StartInterval -integer 60 "$tmp/LaunchAgents/$gemini.plist"
+  /usr/bin/sed -i '' 's/60 seconds/300 seconds/' "$tmp/$claude.job"
+  expect_failure "${combined[@]}"
+  rm "$tmp/$claude.job"
+  expect_failure "${combined[@]}"
+  rm "$tmp/LaunchAgents/$claude.plist" "$tmp/LaunchAgents/$gemini.plist" "$tmp/$gemini.job"
 
   env \
     MACDOG_RELEASE_FINAL_APPLICATIONS_DIR="$tmp/Applications" \
@@ -413,7 +362,7 @@ run_self_test() {
     MACDOG_RELEASE_FINAL_USER_ID=501 \
     MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE=claude \
     "$0" --version 9.9.9
-  rm -f "$tmp/LaunchAgents/$CACHE_PLIST_NAME"
+  rm -f "$tmp/LaunchAgents/$CACHE_PLIST_NAME" "$tmp/$CACHE_LABEL.job"
   expect_success env \
     MACDOG_RELEASE_FINAL_APPLICATIONS_DIR="$tmp/Applications" \
     MACDOG_RELEASE_FINAL_USER_APPLICATIONS_DIR="$tmp/UserApplications" \
@@ -425,7 +374,7 @@ run_self_test() {
     MACDOG_RELEASE_FINAL_USER_ID=501 \
     MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE=claude \
     "$0" --version 9.9.9
-  write_fixture_cache_plist "$tmp/LaunchAgents/$CACHE_PLIST_NAME" "$tmp/Applications/$APP_NAME.app/Contents/MacOS/codex-usage"
+  write_fixture_agent "$tmp" usage-cache "$bin/codex-usage" --timeout 15
 
   rm -f "$tmp/Applications/$APP_NAME.app/Contents/MacOS/macdog-claude-statusline"
   expect_failure env \
@@ -479,7 +428,7 @@ run_self_test() {
   rm -f "$tmp/bin/codex-usage"
 
   write_fixture_app "$tmp/UserApplications/$APP_NAME.app" "9.9.9"
-  write_fixture_cache_plist "$tmp/LaunchAgents/$CACHE_PLIST_NAME" "$tmp/UserApplications/$APP_NAME.app/Contents/MacOS/codex-usage"
+  /usr/bin/plutil -replace ProgramArguments.0 -string "$tmp/UserApplications/$APP_NAME.app/Contents/MacOS/codex-usage" "$tmp/LaunchAgents/$CACHE_PLIST_NAME"
   rm -rf "$tmp/UserApplications/$APP_NAME.app"
   expect_failure env \
     MACDOG_RELEASE_FINAL_APPLICATIONS_DIR="$tmp/Applications" \
@@ -489,7 +438,7 @@ run_self_test() {
     MACDOG_RELEASE_FINAL_BIN_DIR="$tmp/bin" \
     MACDOG_RELEASE_FINAL_LAUNCH_AGENTS_DIR="$tmp/LaunchAgents" \
     "$0" --version 9.9.9
-  write_fixture_cache_plist "$tmp/LaunchAgents/$CACHE_PLIST_NAME" "$tmp/Applications/$APP_NAME.app/Contents/MacOS/codex-usage"
+  write_fixture_agent "$tmp" usage-cache "$bin/codex-usage" --timeout 15
 
   mkdir -p "$tmp/Applications/$APP_NAME.app/Contents/Resources/Unexpected"
   expect_failure env \
@@ -502,7 +451,7 @@ run_self_test() {
     "$0" --version 9.9.9
   rm -rf "$tmp/Applications/$APP_NAME.app/Contents/Resources/Unexpected"
 
-  write_fixture_launchctl "$tmp/launchctl" "stale" "$tmp/UserApplications/$APP_NAME.app/Contents/MacOS/codex-usage"
+  /usr/bin/sed -i '' 's|/Applications/|/UserApplications/|g' "$tmp/$CACHE_LABEL.job"
   expect_failure env \
     MACDOG_RELEASE_FINAL_APPLICATIONS_DIR="$tmp/Applications" \
     MACDOG_RELEASE_FINAL_USER_APPLICATIONS_DIR="$tmp/UserApplications" \
@@ -513,7 +462,7 @@ run_self_test() {
     MACDOG_RELEASE_FINAL_LAUNCHCTL="$tmp/launchctl" \
     MACDOG_RELEASE_FINAL_USER_ID=501 \
     "$0" --version 9.9.9
-  write_fixture_launchctl "$tmp/launchctl" "missing" "$tmp/UserApplications/$APP_NAME.app/Contents/MacOS/codex-usage"
+  write_fixture_agent "$tmp" usage-cache "$bin/codex-usage" --timeout 15
 
   write_fixture_app "$tmp/dist/$APP_NAME.app" "9.9.9"
   expect_failure env \
@@ -706,21 +655,16 @@ elif [[ -e "$cli_link" ]]; then
   failures+=("CLI path exists but is not a symlink: $cli_link")
 fi
 
-cache_plist="$LAUNCH_AGENTS_DIR/$CACHE_PLIST_NAME"
-if [[ "$(usage_provider_mode)" == "claude" && -e "$cache_plist" ]]; then
-  failures+=("Claude mode must not keep Codex usage cache LaunchAgent: $cache_plist")
-elif [[ -f "$cache_plist" ]]; then
-  cache_executable="$(plist_value "$cache_plist" ProgramArguments:0 || true)"
-  validate_cache_executable "$cache_plist" "$cache_executable"
-elif [[ -e "$cache_plist" ]]; then
-  failures+=("usage cache LaunchAgent path exists but is not a regular plist: $cache_plist")
+if [[ -n "${MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE:-}" ]]; then
+  mode="$MACDOG_RELEASE_FINAL_USAGE_PROVIDER_MODE"
+  mask="${MACDOG_RELEASE_FINAL_USAGE_ENABLED_PROVIDER_MASK:-}"
+else
+  mode="$(usage_provider_mode)"
+  mask="$(usage_enabled_provider_mask)"
 fi
-
-loaded_executable="$(loaded_cache_executable || true)"
-if [[ "$(usage_provider_mode)" == "claude" && -n "$loaded_executable" ]]; then
-  failures+=("Claude mode must not keep loaded Codex usage cache job: $loaded_executable")
-elif [[ -n "$loaded_executable" ]]; then
-  validate_cache_executable "loaded launchd job $CACHE_LABEL" "$loaded_executable"
+if ! verify_usage_agents "$installed_app" "$LAUNCH_AGENTS_DIR" "$(usage_agent_mask "$mode" "$mask")" \
+    "$LAUNCHCTL" "$USER_ID" 0; then
+  failures+=("usage cache LaunchAgents do not match enabled providers")
 fi
 
 if [[ -d "$VOLUMES_DIR" ]]; then

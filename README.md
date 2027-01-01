@@ -1,6 +1,6 @@
 # MacDog
 
-메뉴바에서 Codex/Grok 사용량과 Mac 상태를 보는 macOS 앱입니다. 캐릭터는 `Codex Pup`
+메뉴바에서 Codex, Grok, Claude, Antigravity 사용량과 Mac 상태를 보는 macOS 앱입니다. 캐릭터는 `Codex Pup`
 한 세트입니다.
 
 `1.9.1`은 설정에서 `Codex`와 `Grok`을 하나 또는 둘 다 켜고 메인을 지정합니다.
@@ -27,8 +27,9 @@ Codex 1번 탭은 잔여 크레딧이 있을 때만 초기화권 아래에 그 �
 `v1.9.2`는 `CODEX_CLI_PATH`로 잔여량을 읽고, 그 프로세스가 초기화 전에 끝나면
 `ChatGPT.app`과 `Codex.app` 안에서 다른 경로를 찾습니다.
 
-첫 실행이 `~/bin/codex-usage`, 활성 provider LaunchAgent, 로그인 항목을 맞춥니다. 둘 다
-켜면 Codex/Grok writer를 함께 두고, 하나만 켜면 해당 writer만 남깁니다.
+첫 실행 시 `~/bin/codex-usage`, 사용량 갱신용 LaunchAgent, 로그인 항목을 설정합니다.
+공개본 `v1.9.6`에서 Claude를 메인으로 지정하면 다른 provider의 자동 갱신이 중단됩니다.
+개발 버전 `v1.9.7`에서는 Codex, [Claude](#claude-code-연결), Antigravity 중 켜 둔 서비스가 각각 1분마다 갱신됩니다.
 
 개발용 `install.sh`나 파일 복사는 사용자 설치 검수가 아닙니다. 서명된 public stable 배포는
 Apple Developer Program이 필요하므로 현재 구현 계획에서 제외합니다.
@@ -88,6 +89,31 @@ Grok는 SuperGrok / Grok Build 주간 pool만 보고 5시간은 만들지 않습
 Antigravity는 `agy usage --json` 주간 잔여를 기본으로 보며, 5시간 창이 있을 때만 표출하고
 추가 모델 그룹은 Antigravity 카드 내부 `내부 풀`로 구분합니다.
 
+## Claude Code 연결
+
+개발 버전 `v1.9.7`에서는 Claude Code에 로그인한 뒤 MacDog 설정에서 Claude를 켜세요.
+앱이 등록한 작업이 시작할 때와 이후 1분마다 Claude Code의
+[내장 명령 `/usage`](https://code.claude.com/docs/en/commands)를 실행합니다.
+터미널을 열어 두거나 질문을 보낼 필요가 없습니다. Claude를 끄면 해당 작업도 해제됩니다.
+Claude Code 2.1.358에서 확인했으며, CLI가 제공하는 현재 세션과 전체 모델 주간 한도를 표시합니다.
+
+공개본 `v1.9.6`에서는 Claude Code의 [상태 줄](https://code.claude.com/docs/en/statusline)을 연결해야 합니다.
+`v1.9.7`에서도 이 방법으로 응답 직후의 사용량을 추가로 전달할 수 있습니다.
+`/Applications`에 설치했다면 터미널에서 아래 명령으로 새 세션을 시작하세요.
+
+```sh
+claude --settings '{"statusLine":{"type":"command","command":"/Applications/MacDog.app/Contents/MacOS/macdog-claude-statusline"}}'
+```
+
+[--settings](https://code.claude.com/docs/en/cli-reference)는 해당 세션에만 적용됩니다.
+상태 줄에는 Claude Code가 응답 후 제공한 5시간·주간 사용량이 전달됩니다.
+브리지 실행 파일만 터미널에서 실행하면 사용량이 전달되지 않습니다.
+
+개발 버전 `v1.9.7`에서는 **설정 → Claude Code 연결 → 연결 명령 복사**를 사용하세요.
+모든 세션에서 사용하려면 **설정 JSON 복사**로 받은 `statusLine` 항목만
+`~/.claude/settings.json`에 병합하세요. 기존 상태 줄이 있다면 먼저 설정을 보관하세요.
+MacDog는 이 파일을 읽거나 변경하지 않습니다.
+
 ## CLI
 
 ```sh
@@ -107,8 +133,8 @@ Codex 원천은 app-server `account/rateLimits/read`입니다. 주간 history는
 ## 개발
 
 ```sh
-MACDOG_APP_VERSION=1.9.6 ./script/check.sh --no-run
-MACDOG_APP_VERSION=1.9.6 ./script/build_and_run.sh
+MACDOG_APP_VERSION=1.9.7 ./script/check.sh --no-run
+MACDOG_APP_VERSION=1.9.7 ./script/build_and_run.sh
 ```
 
 명령 전체는 [Docs/Scripts.md](Docs/Scripts.md), 로컬 설치는

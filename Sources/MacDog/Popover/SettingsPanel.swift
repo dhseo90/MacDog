@@ -214,6 +214,14 @@ struct SettingsPanel: View {
             .controlSize(.small)
             .disabled(!usageSelection.showsMainPicker)
             .accessibilityIdentifier("usage-main-provider")
+            if usageSelection.includesClaude {
+                DisclosureGroup("Claude Code 연결") {
+                    ClaudeStatusLineConnectionActions()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                }
+                .font(.caption)
+            }
             settingsToggle("상세 그래프 표시", isOn: graphVisibleBinding)
             HStack(spacing: 14) {
                 settingsToggle("현재 잔여 사용량", isOn: $menuBarWeeklyRemainingVisible)

@@ -161,7 +161,7 @@ public struct AntigravityUsageStoredState: Equatable, Sendable {
 }
 
 public struct AntigravityUsageCacheStore {
-    public static let defaultRefreshIntervalSeconds = 300
+    public static let defaultRefreshIntervalSeconds = CodexUsageCacheStore.cacheAgentRefreshIntervalSeconds
     public static let defaultStaleAfterSeconds = 600
     public static let defaultSource = AntigravityUsageCacheSnapshot.allowedSource
 

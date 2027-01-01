@@ -75,6 +75,16 @@ final class CodexUsageCacheRefreshPolicyTests: XCTestCase {
         ))
     }
 
+    func testAntigravityMissingCacheCanRetryAfterOneMinute() {
+        let last = Date(timeIntervalSince1970: 1_000)
+        for seconds in [59, 60] {
+            XCTAssertEqual(UsageCacheRefreshThrottle.shouldAttempt(
+                lastAttempt: last, now: last.addingTimeInterval(TimeInterval(seconds)), force: false,
+                minimumRetryInterval: AntigravityUsageCacheRefreshPolicy.minimumRetryInterval
+            ), seconds == 60)
+        }
+    }
+
     func testLiveCodexRefreshRunsOnlyInCodexMode() {
         XCTAssertTrue(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .codex))
         XCTAssertFalse(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .grok))
@@ -100,6 +110,18 @@ final class CodexUsageCacheRefreshPolicyTests: XCTestCase {
         XCTAssertTrue(GrokUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: grokOnly))
         XCTAssertFalse(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: dual))
         XCTAssertFalse(GrokUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: dual))
+    }
+
+    func testClaudeMainRefreshesEveryEnabledWriterAndOnlyThoseWriters() {
+        for raw in 1...UsageProviderMask.visible.rawValue where UsageProviderMask(rawValue: raw).contains(.claude) {
+            let selection = UsageProviderSelection.normalized(enabledRaw: raw, main: .claude, detailGraphVisible: false)
+            XCTAssertEqual(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: selection),
+                           selection.includesCodex)
+            XCTAssertEqual(GrokUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: selection),
+                           selection.includesGrok)
+            XCTAssertEqual(AntigravityUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: selection),
+                           selection.includesAntigravity)
+        }
     }
 
     func testGrokRefreshCommandWritesCacheWithoutMirror() {
