@@ -9,17 +9,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private let menuBarIconRenderer = MenuBarIconRenderer()
     private let menuBarGlanceView = MenuBarGlanceView()
-    private let cacheStore = CodexUsageCacheStore(fileURL: CodexUsageCacheStore.defaultFileURL())
-    private let claudeUsageCacheStore = ClaudeUsageCacheStore()
-    private let grokUsageCacheStore = GrokUsageCacheStore()
-    private let antigravityUsageCacheStore = AntigravityUsageCacheStore()
-    private let fiveHourHistoryStore = CodexUsageFiveHourHistoryStore(
-        fileURL: CodexUsageFiveHourHistoryStore.defaultFileURL()
-    )
-    private let weeklyHistoryStore = CodexUsageWeeklyHistoryStore(fileURL: CodexUsageWeeklyHistoryStore.defaultFileURL())
-    private let resetWindowHistoryStore = CodexUsageResetWindowHistoryStore(
-        fileURL: CodexUsageResetWindowHistoryStore.defaultFileURL()
-    )
+    private let usageCacheReader = UsageCacheReader()
     private let privilegedHelperInstallStateReader = PrivilegedHelperInstallStateReader(
         fileChecker: FileManagerPrivilegedHelperFileChecker()
     )
@@ -229,7 +219,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         let systemMetrics = systemMetricsSnapshotForUsageRefresh()
         syncSleepPrevention(systemMetrics: systemMetrics)
-        let loadedState = loadCachedState(systemMetrics: systemMetrics)
+        let loadedState = usageCacheReader.loadCachedState(
+            preferences: preferences,
+            systemMetrics: systemMetrics,
+            systemMetricsHistory: systemMetricsHistory,
+            sleepPreventionStatus: sleepPreventionController.status,
+            sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
+            privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot()
+        )
         if CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(
             for: preferences.usageProviderMode,
             selection: preferences.usageProviderSelection
@@ -557,214 +554,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         defaults.set(true, forKey: UserComponentInstaller.firstRunHelperPromptDismissedKey)
         if alert.runModal() == .alertFirstButtonReturn {
             runPrivilegedHelperOperation(.install, requiresConfirmation: false)
-        }
-    }
-
-    private func loadCachedState(errorMessage: String? = nil, systemMetrics: SystemMetricsSnapshot = .unavailable) -> UsageMonitorState {
-        let claudeUsagePreview = loadClaudeUsagePreview()
-        let grokUsage = loadGrokUsage()
-        let antigravityUsage = loadAntigravityUsage()
-        guard SelectedUsageSourcePolicy.shouldEvaluateCodexCache(
-            for: preferences.usageProviderMode,
-            selection: preferences.usageProviderSelection
-        ) else {
-            return UsageMonitorState(
-                report: nil,
-                cacheSnapshot: nil,
-                errorMessage: preferences.usageProviderMode == .grok && grokUsage.cacheSnapshot == nil
-                    ? "Grok 사용량 cache가 아직 없습니다."
-                    : errorMessage,
-                displayBasis: preferences.displayBasis,
-                reducedMotion: preferences.reducedMotion,
-                animationPaused: preferences.animationPaused,
-                systemMetrics: systemMetrics,
-                systemMetricsHistory: systemMetricsHistory,
-                sleepPreventionStatus: sleepPreventionController.status,
-                sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
-                privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
-                claudeUsagePreview: claudeUsagePreview,
-                grokUsage: grokUsage,
-                antigravityUsage: antigravityUsage,
-                usageProviderMode: preferences.usageProviderMode,
-                usageProviderSelection: preferences.usageProviderSelection
-            )
-        }
-
-        let fiveHourUsageHistory = (try? fiveHourHistoryStore.read()) ?? .empty
-        let weeklyUsageHistory = (try? weeklyHistoryStore.read()) ?? .empty
-        let resetWindowHistory = (try? resetWindowHistoryStore.read()) ?? .empty
-
-        if let snapshot = try? cacheStore.read() {
-            if let report = snapshot.report {
-                if let validationError = Self.validationError(for: report) {
-                    return UsageMonitorState(
-                        report: nil,
-                        cacheSnapshot: snapshot,
-                        fiveHourUsageHistory: fiveHourUsageHistory,
-                        weeklyUsageHistory: weeklyUsageHistory,
-                        resetWindowHistory: resetWindowHistory,
-                        errorMessage: errorMessage ?? snapshot.error?.message ?? validationError.localizedDescription,
-                        displayBasis: preferences.displayBasis,
-                        reducedMotion: preferences.reducedMotion,
-                        animationPaused: preferences.animationPaused,
-                        systemMetrics: systemMetrics,
-                        systemMetricsHistory: systemMetricsHistory,
-                        sleepPreventionStatus: sleepPreventionController.status,
-                        sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
-                        privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
-                        claudeUsagePreview: claudeUsagePreview,
-                        grokUsage: grokUsage,
-                        antigravityUsage: antigravityUsage,
-                        usageProviderMode: preferences.usageProviderMode,
-                        usageProviderSelection: preferences.usageProviderSelection
-                    )
-                }
-                return UsageMonitorState(
-                    report: report,
-                    cacheSnapshot: snapshot,
-                    fiveHourUsageHistory: fiveHourUsageHistory,
-                    weeklyUsageHistory: weeklyUsageHistory,
-                    resetWindowHistory: resetWindowHistory,
-                    errorMessage: errorMessage ?? snapshot.error?.message,
-                    displayBasis: preferences.displayBasis,
-                    reducedMotion: preferences.reducedMotion,
-                    animationPaused: preferences.animationPaused,
-                    systemMetrics: systemMetrics,
-                    systemMetricsHistory: systemMetricsHistory,
-                    sleepPreventionStatus: sleepPreventionController.status,
-                    sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
-                    privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
-                    claudeUsagePreview: claudeUsagePreview,
-                    grokUsage: grokUsage,
-                    antigravityUsage: antigravityUsage,
-                    usageProviderMode: preferences.usageProviderMode,
-                    usageProviderSelection: preferences.usageProviderSelection
-                )
-            }
-
-            return UsageMonitorState(
-                report: nil,
-                cacheSnapshot: snapshot,
-                fiveHourUsageHistory: fiveHourUsageHistory,
-                weeklyUsageHistory: weeklyUsageHistory,
-                resetWindowHistory: resetWindowHistory,
-                errorMessage: errorMessage ?? snapshot.error?.message ?? "사용량 캐시가 아직 없습니다.",
-                displayBasis: preferences.displayBasis,
-                reducedMotion: preferences.reducedMotion,
-                animationPaused: preferences.animationPaused,
-                systemMetrics: systemMetrics,
-                systemMetricsHistory: systemMetricsHistory,
-                sleepPreventionStatus: sleepPreventionController.status,
-                sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
-                privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
-                claudeUsagePreview: claudeUsagePreview,
-                grokUsage: grokUsage,
-                antigravityUsage: antigravityUsage,
-                usageProviderMode: preferences.usageProviderMode,
-                usageProviderSelection: preferences.usageProviderSelection
-            )
-        }
-
-        return UsageMonitorState(
-            report: nil,
-            cacheSnapshot: nil,
-            fiveHourUsageHistory: fiveHourUsageHistory,
-            weeklyUsageHistory: weeklyUsageHistory,
-            resetWindowHistory: resetWindowHistory,
-            errorMessage: "사용량 캐시가 아직 없습니다.",
-            displayBasis: preferences.displayBasis,
-            reducedMotion: preferences.reducedMotion,
-            animationPaused: preferences.animationPaused,
-            systemMetrics: systemMetrics,
-            systemMetricsHistory: systemMetricsHistory,
-            sleepPreventionStatus: sleepPreventionController.status,
-            sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
-            privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot(),
-            claudeUsagePreview: claudeUsagePreview,
-            grokUsage: grokUsage,
-            usageProviderMode: preferences.usageProviderMode,
-            usageProviderSelection: preferences.usageProviderSelection
-        )
-    }
-
-    private func loadClaudeUsagePreview() -> ClaudeUsagePreviewState {
-        guard SelectedUsageSourcePolicy.shouldLoadClaudePreview(for: preferences.usageProviderSelection) else {
-            return .disabled
-        }
-        do {
-            let storedState = try claudeUsageCacheStore.readState()
-            return ClaudeUsagePreviewState(
-                isEnabled: true,
-                cacheSnapshot: storedState.cacheSnapshot,
-                history: storedState.history,
-                loadIssue: nil
-            )
-        } catch {
-            return ClaudeUsagePreviewState(
-                isEnabled: true,
-                cacheSnapshot: nil,
-                history: .empty,
-                loadIssue: "Claude cache를 해석할 수 없습니다. 원문을 덮어쓰지 말고 bridge 상태를 확인하세요."
-            )
-        }
-    }
-
-    private func loadGrokUsage() -> GrokUsagePreviewState {
-        guard SelectedUsageSourcePolicy.shouldLoadGrokCache(
-            for: preferences.usageProviderMode,
-            selection: preferences.usageProviderSelection
-        ) else {
-            return .disabled
-        }
-        do {
-            let storedState = try grokUsageCacheStore.readState()
-            return GrokUsagePreviewState(
-                isEnabled: true,
-                cacheSnapshot: storedState.cacheSnapshot,
-                history: storedState.history,
-                loadIssue: nil
-            )
-        } catch {
-            return GrokUsagePreviewState(
-                isEnabled: true,
-                cacheSnapshot: nil,
-                history: .empty,
-                loadIssue: "Grok cache를 해석할 수 없습니다."
-            )
-        }
-    }
-
-    private func loadAntigravityUsage() -> AntigravityUsagePreviewState {
-        guard SelectedUsageSourcePolicy.shouldLoadAntigravityCache(
-            for: preferences.usageProviderMode,
-            selection: preferences.usageProviderSelection
-        ) else {
-            return .disabled
-        }
-        do {
-            let storedState = try antigravityUsageCacheStore.readState()
-            return AntigravityUsagePreviewState(
-                isEnabled: true,
-                cacheSnapshot: storedState.cacheSnapshot,
-                history: storedState.history,
-                loadIssue: nil
-            )
-        } catch {
-            return AntigravityUsagePreviewState(
-                isEnabled: true,
-                cacheSnapshot: nil,
-                history: .empty,
-                loadIssue: "Antigravity cache를 해석할 수 없습니다."
-            )
-        }
-    }
-
-    private nonisolated static func validationError(for report: CodexUsageReport) -> Error? {
-        do {
-            try report.validateRequiredCodexUsageWindows()
-            return nil
-        } catch {
-            return error
         }
     }
 
@@ -1258,5 +1047,139 @@ private final class PetMenuActionBox: NSObject {
 
     init(_ action: PetAction) {
         self.action = action
+    }
+}
+
+struct UsageCacheReader {
+    var cacheStore = CodexUsageCacheStore()
+    var claudeUsageCacheStore = ClaudeUsageCacheStore()
+    var grokUsageCacheStore = GrokUsageCacheStore()
+    var antigravityUsageCacheStore = AntigravityUsageCacheStore()
+    var fiveHourHistoryStore = CodexUsageFiveHourHistoryStore()
+    var weeklyHistoryStore = CodexUsageWeeklyHistoryStore()
+    var resetWindowHistoryStore = CodexUsageResetWindowHistoryStore()
+
+    func loadCachedState(
+        preferences: RunnerPreferences,
+        systemMetrics: SystemMetricsSnapshot = .unavailable,
+        systemMetricsHistory: SystemMetricsHistory = .empty,
+        sleepPreventionStatus: SleepPreventionStatus = .disabled,
+        sleepPreventionTriggerStatus: SleepPreventionTriggerStatus = .disabled,
+        privilegedHelperInstallSnapshot: PrivilegedHelperInstallSnapshot = .missing
+    ) -> UsageMonitorState {
+        let selection = preferences.usageProviderSelection
+        let claudeUsagePreview = loadClaudeUsagePreview(preferences: preferences)
+        let grokUsage = loadGrokUsage(preferences: preferences)
+        let antigravityUsage = loadAntigravityUsage(preferences: preferences)
+        let readsCodex = SelectedUsageSourcePolicy.shouldEvaluateCodexCache(for: selection)
+        let snapshot = readsCodex ? try? cacheStore.read() : nil
+        var report = snapshot?.report
+        var errorMessage = snapshot?.error?.message
+        if let candidate = report {
+            do {
+                try candidate.validateRequiredCodexUsageWindows()
+            } catch {
+                report = nil
+                errorMessage = errorMessage ?? error.localizedDescription
+            }
+        } else if readsCodex {
+            errorMessage = errorMessage ?? "사용량 캐시가 아직 없습니다."
+        } else if selection.main == .grok && grokUsage.cacheSnapshot == nil {
+            errorMessage = "Grok 사용량 cache가 아직 없습니다."
+        }
+
+        return UsageMonitorState(
+            report: report,
+            cacheSnapshot: snapshot,
+            fiveHourUsageHistory: readsCodex ? (try? fiveHourHistoryStore.read()) ?? .empty : .empty,
+            weeklyUsageHistory: readsCodex ? (try? weeklyHistoryStore.read()) ?? .empty : .empty,
+            resetWindowHistory: readsCodex ? (try? resetWindowHistoryStore.read()) ?? .empty : .empty,
+            errorMessage: errorMessage,
+            displayBasis: preferences.displayBasis,
+            reducedMotion: preferences.reducedMotion,
+            animationPaused: preferences.animationPaused,
+            systemMetrics: systemMetrics,
+            systemMetricsHistory: systemMetricsHistory,
+            sleepPreventionStatus: sleepPreventionStatus,
+            sleepPreventionTriggerStatus: sleepPreventionTriggerStatus,
+            privilegedHelperInstallSnapshot: privilegedHelperInstallSnapshot,
+            claudeUsagePreview: claudeUsagePreview,
+            grokUsage: grokUsage,
+            antigravityUsage: antigravityUsage,
+            usageProviderMode: preferences.usageProviderMode,
+            usageProviderSelection: preferences.usageProviderSelection
+        )
+    }
+
+    private func loadClaudeUsagePreview(preferences: RunnerPreferences) -> ClaudeUsagePreviewState {
+        guard SelectedUsageSourcePolicy.shouldLoadClaudePreview(for: preferences.usageProviderSelection) else {
+            return .disabled
+        }
+        do {
+            let storedState = try claudeUsageCacheStore.readState()
+            return ClaudeUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: storedState.cacheSnapshot,
+                history: storedState.history,
+                loadIssue: nil
+            )
+        } catch {
+            return ClaudeUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: nil,
+                history: .empty,
+                loadIssue: "Claude cache를 해석할 수 없습니다. 원문을 덮어쓰지 말고 bridge 상태를 확인하세요."
+            )
+        }
+    }
+
+    private func loadGrokUsage(preferences: RunnerPreferences) -> GrokUsagePreviewState {
+        guard SelectedUsageSourcePolicy.shouldLoadGrokCache(
+            for: preferences.usageProviderMode,
+            selection: preferences.usageProviderSelection
+        ) else {
+            return .disabled
+        }
+        do {
+            let storedState = try grokUsageCacheStore.readState()
+            return GrokUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: storedState.cacheSnapshot,
+                history: storedState.history,
+                loadIssue: nil
+            )
+        } catch {
+            return GrokUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: nil,
+                history: .empty,
+                loadIssue: "Grok cache를 해석할 수 없습니다."
+            )
+        }
+    }
+
+    private func loadAntigravityUsage(preferences: RunnerPreferences) -> AntigravityUsagePreviewState {
+        guard SelectedUsageSourcePolicy.shouldLoadAntigravityCache(
+            for: preferences.usageProviderMode,
+            selection: preferences.usageProviderSelection
+        ) else {
+            return .disabled
+        }
+        do {
+            let storedState = try antigravityUsageCacheStore.readState()
+            return AntigravityUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: storedState.cacheSnapshot,
+                history: storedState.history,
+                loadIssue: nil
+            )
+        } catch {
+            return AntigravityUsagePreviewState(
+                isEnabled: true,
+                cacheSnapshot: nil,
+                history: .empty,
+                loadIssue: "Antigravity cache를 해석할 수 없습니다."
+            )
+        }
     }
 }

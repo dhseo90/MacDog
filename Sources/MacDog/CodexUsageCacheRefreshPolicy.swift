@@ -19,7 +19,7 @@ enum CodexUsageCacheRefreshPolicy {
         for mode: UsageProviderMode,
         selection: UsageProviderSelection
     ) -> Bool {
-        mode != .claude && shouldRunLiveRefresh(for: selection)
+        !selection.isLegacyClaudeMode(mode) && shouldRunLiveRefresh(for: selection)
     }
 }
 
@@ -39,7 +39,7 @@ enum GrokUsageCacheRefreshPolicy {
         for mode: UsageProviderMode,
         selection: UsageProviderSelection
     ) -> Bool {
-        mode != .claude && shouldRunLiveRefresh(for: selection)
+        !selection.isLegacyClaudeMode(mode) && shouldRunLiveRefresh(for: selection)
     }
 }
 
@@ -60,6 +60,6 @@ enum AntigravityUsageCacheRefreshPolicy {
         for mode: UsageProviderMode,
         selection: UsageProviderSelection
     ) -> Bool {
-        mode != .claude && shouldRunLiveRefresh(for: selection)
+        !selection.isLegacyClaudeMode(mode) && shouldRunLiveRefresh(for: selection)
     }
 }

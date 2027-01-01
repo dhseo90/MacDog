@@ -42,6 +42,15 @@ struct UsageProviderSelection: Equatable, Sendable {
     }
     var showsMainPicker: Bool { enabledModes.count > 1 }
 
+    // Only the former hidden Claude mode runs outside the visible selection.
+    func isLegacyClaudeMode(_ mode: UsageProviderMode?) -> Bool {
+        mode == .claude && !includesClaude
+    }
+
+    var cacheAgentProviders: UsageProviderMask {
+        enabled.subtracting(.claude)
+    }
+
     func includes(_ mode: UsageProviderMode) -> Bool {
         let bit = Self.mask(for: mode)
         return !bit.isEmpty && enabled.contains(bit)

@@ -1,4 +1,5 @@
 import CodexUsageCore
+import Darwin
 import Foundation
 
 private func writeStatusLine(_ text: String) {
@@ -52,6 +53,11 @@ private func cacheStore(arguments: [String]) -> ClaudeUsageCacheStore? {
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard let store = cacheStore(arguments: arguments) else {
     writeStatusLine("Claude · 설정 오류")
+    exit(EXIT_SUCCESS)
+}
+
+if isatty(STDIN_FILENO) == 1 {
+    writeStatusLine("Claude Code의 statusLine 전용입니다. MacDog 설정에서 ‘Claude Code 연결’의 연결 명령을 복사해 실행하세요.")
     exit(EXIT_SUCCESS)
 }
 

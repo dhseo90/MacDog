@@ -127,7 +127,23 @@ struct ClaudeUsagePreviewState: Equatable {
     }
 
     var showsStatusLineBridge: Bool {
-        isEnabled && loadIssue == nil && usage == nil
+        isEnabled && loadIssue == nil && cacheSnapshot == nil
+    }
+
+    func waitingDetail(now: Date) -> String {
+        if let loadIssue { return loadIssue }
+        switch status(now: now) {
+        case .waiting:
+            return "Claude Code에서 응답을 받은 뒤 사용량 정보가 제공되면 표시됩니다."
+        case .error:
+            return "상태 줄 입력을 처리하지 못했습니다. 설정에서 Claude Code 연결을 확인하세요."
+        case .stale:
+            return "최근 사용량이 없습니다. 연결한 Claude Code 세션에서 새 응답을 받아 보세요."
+        case .partial, .available:
+            return currentWindow(.sevenDay, now: now) == nil
+                ? "Claude Code가 현재 주간 사용량을 제공하지 않습니다."
+                : "주간 초기화 시각이 제공되면 그래프를 표시합니다."
+        }
     }
 
     func currentWindow(
@@ -142,7 +158,7 @@ struct ClaudeUsagePreviewState: Equatable {
         if !isEnabled { return "연결 대기" }
         if loadIssue != nil { return "cache 확인 필요" }
         switch cacheSnapshot?.status(now: now) ?? .waiting {
-        case .waiting: return "연결 대기"
+        case .waiting: return cacheSnapshot == nil ? "연결 대기" : "사용량 대기"
         case .partial: return "일부 window 수신"
         case .available: return "데이터 정상"
         case .stale: return "오래된 event"
@@ -332,8 +348,22 @@ struct GrokLoginGuide: Equatable {
 struct ClaudeStatusLineConnectionGuide: Equatable {
     let bridgePath: String
 
+    var settingsJSON: String? {
+        let settings = ["statusLine": ["type": "command", "command": Self.shellQuote(bridgePath)]]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(settings) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     var standaloneCommand: String {
-        "\"\(bridgePath)\""
+        guard let settingsJSON else { return "" }
+        return "claude --settings \(Self.shellQuote(settingsJSON))"
+    }
+
+    // The terminal parses the settings argument, then Claude Code runs command in a separate shell.
+    private static func shellQuote(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     static var bundled: ClaudeStatusLineConnectionGuide {

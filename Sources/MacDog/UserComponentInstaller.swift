@@ -83,7 +83,7 @@ struct UserComponentInstaller {
     }
 
     func synchronizeUsageCacheAgent(for mode: UsageProviderMode) throws {
-        try synchronizeUsageCacheAgent(for: Self.exclusiveVisibleSelection(for: mode), mode: mode)
+        try synchronizeUsageCacheAgent(for: .exclusive(for: mode))
     }
 
     func synchronizeUsageCacheAgent(
@@ -91,17 +91,8 @@ struct UserComponentInstaller {
         mode: UsageProviderMode? = nil
     ) throws {
         guard Self.shouldManage(appBundleURL: appBundleURL, homeDirectory: homeDirectory) else { return }
-        let hideVisibleWriters = mode == .claude
-        let cacheAction: UsageCacheAgentAction = hideVisibleWriters
-            ? .remove
-            : Self.cacheAgentAction(for: selection)
-        let grokAction: UsageCacheAgentAction = hideVisibleWriters
-            ? .remove
-            : Self.grokCacheAgentAction(for: selection)
-        let antigravityAction: UsageCacheAgentAction = hideVisibleWriters
-            ? .remove
-            : Self.antigravityCacheAgentAction(for: selection)
-        switch cacheAction {
+        let active = selection.isLegacyClaudeMode(mode) ? .exclusive(for: .claude) : selection
+        switch Self.cacheAgentAction(for: active) {
         case .install:
             try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
             try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
@@ -109,7 +100,7 @@ struct UserComponentInstaller {
         case .remove:
             try removeCacheLaunchAgentIfPresent()
         }
-        switch grokAction {
+        switch Self.grokCacheAgentAction(for: active) {
         case .install:
             try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
             try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
@@ -117,26 +108,13 @@ struct UserComponentInstaller {
         case .remove:
             try removeGrokCacheLaunchAgentIfPresent()
         }
-        switch antigravityAction {
+        switch Self.antigravityCacheAgentAction(for: active) {
         case .install:
             try fileManager.createDirectory(at: launchAgentDirectoryURL, withIntermediateDirectories: true)
             try fileManager.createDirectory(at: logDirectoryURL, withIntermediateDirectories: true)
             try installAntigravityCacheLaunchAgentIfNeeded()
         case .remove:
             try removeAntigravityCacheLaunchAgentIfPresent()
-        }
-    }
-
-    private static func exclusiveVisibleSelection(for mode: UsageProviderMode) -> UsageProviderSelection {
-        switch mode {
-        case .codex, .grok, .antigravity:
-            UsageProviderSelection.normalized(
-                enabledRaw: UsageProviderSelection.mask(for: mode).rawValue,
-                main: mode,
-                detailGraphVisible: true
-            )
-        case .claude:
-            .default
         }
     }
 

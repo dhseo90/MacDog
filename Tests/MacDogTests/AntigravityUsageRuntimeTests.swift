@@ -6,6 +6,59 @@ import XCTest
 final class AntigravityUsageRuntimeTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_900_000_000)
 
+    func testClaudeMainKeepsFreshGeminiGaugeWhenCodexCacheIsMissing() throws {
+        let suite = "MacDogTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let selection = UsageProviderSelection.exclusive(for: .claude).enabling(.codex).enabling(.antigravity)
+        RunnerPreferences.setUsageProviderSelection(selection, defaults: defaults)
+        let cacheURL = root.appendingPathComponent("usage.json")
+        let reader = UsageCacheReader(
+            cacheStore: .init(fileURL: cacheURL, dateProvider: { [now] in now }),
+            claudeUsageCacheStore: .init(fileURL: root.appendingPathComponent("claude-usage.json")),
+            grokUsageCacheStore: .init(fileURL: root.appendingPathComponent("grok-usage.json")),
+            antigravityUsageCacheStore: .init(fileURL: root.appendingPathComponent("antigravity-usage.json")),
+            fiveHourHistoryStore: .init(fileURL: CodexUsageFiveHourHistoryStore.defaultFileURL(adjacentToCacheFileURL: cacheURL)),
+            weeklyHistoryStore: .init(fileURL: CodexUsageWeeklyHistoryStore.defaultFileURL(adjacentToCacheFileURL: cacheURL)),
+            resetWindowHistoryStore: .init(fileURL: CodexUsageResetWindowHistoryStore.defaultFileURL(adjacentToCacheFileURL: cacheURL))
+        )
+        let weekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.4, resetsAt: 1_900_600_000))
+        _ = try reader.antigravityUsageCacheStore.record(
+            AntigravityUsageSnapshot(groupName: "Gemini Models", weekly: weekly), at: Int(now.timeIntervalSince1970)
+        )
+        let state = reader.loadCachedState(preferences: RunnerPreferences(defaults: defaults))
+        let gauges = CombinedUsageGauges.make(state: state, now: now)
+        XCTAssertEqual(gauges.groups.map(\.provider), [.claude, .codex, .antigravity])
+        XCTAssertEqual(gauges.items.map(\.value), [
+            .unavailable("연결 대기"), .unavailable("주간 확인 불가"),
+            .ready(usedPercent: 60, remainingPercent: 40, resetsAt: weekly.resetsAt)
+        ])
+        XCTAssertNil(MenuBarWeeklyRemainingLabel.make(state: state, now: now).text)
+
+        let stamp = Int(now.timeIntervalSince1970)
+        let report = try XCTUnwrap(MacDogDemoData.state(selection: selection, now: stamp).report)
+        try reader.cacheStore.writeSuccess(report: report)
+        try reader.claudeUsageCacheStore.record(ClaudeStatusLineSnapshot(
+            observedAt: stamp, fiveHour: nil,
+            sevenDay: try ClaudeUsageWindowSnapshot(usedPercent: 27, resetsAt: stamp + 86_400)
+        ))
+        let refreshed = reader.loadCachedState(preferences: RunnerPreferences(defaults: defaults))
+        XCTAssertEqual(refreshed.report, try reader.cacheStore.read().report)
+        XCTAssertEqual(refreshed.codexLimit?.weekly, report.codexLimit?.weekly)
+        XCTAssertEqual(refreshed.weeklyUsageHistory.samples.last?.recordedAt, stamp)
+        XCTAssertNil(refreshed.errorMessage)
+        XCTAssertEqual(MenuBarWeeklyRemainingLabel.make(state: refreshed, now: now).text, "73%")
+        let rows = CombinedUsageGauges.make(state: refreshed, now: now).items
+        XCTAssertEqual(rows.map(\.provider), [.claude, .codex, .antigravity])
+        XCTAssertEqual(rows.last?.value, gauges.items.last?.value)
+        XCTAssertEqual(CombinedUsageGauges.make(state: refreshed, now: now.addingTimeInterval(601)).items.last?.value,
+                       .unavailable("오래된 cache · 갱신 대기"))
+    }
+
     func testRunnerPhaseMenuBarLabelAndNotificationsUseFreshAntigravityWindows() throws {
         let fetchedAt = Int(now.timeIntervalSince1970) - 60
         let weekly = try XCTUnwrap(AntigravityUsageWindow(remainingFraction: 0.40, resetsAt: fetchedAt + 604_800))

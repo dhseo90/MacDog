@@ -357,6 +357,37 @@ final class UserComponentInstallerTests: XCTestCase {
         XCTAssertFalse(fileManager.fileExists(atPath: codexPlist.path))
     }
 
+    func testClaudeMainRepairsOnlyEnabledWritersAndClaudeAloneRemovesThem() throws {
+        let home = try makeTemporaryHome()
+        defer { try? fileManager.removeItem(at: home) }
+        let app = try makeTemporaryAppBundle(in: home)
+        var calls: [[String]] = []
+        let installer = UserComponentInstaller(
+            appBundleURL: app, homeDirectory: home,
+            launchctlRunner: { calls.append($0); return "" }
+        )
+        let claudeOnly = UsageProviderSelection.exclusive(for: .claude)
+        let triple = claudeOnly.enabling(.codex).enabling(.antigravity)
+        let directory = home.appendingPathComponent("Library/LaunchAgents")
+        let codex = UserComponentInstaller.cacheLabel
+        let gemini = UserComponentInstaller.antigravityCacheLabel
+        let grok = UserComponentInstaller.grokCacheLabel
+        for (selection, expected) in [
+            (triple, [codex, gemini]),
+            (triple.enabling(.grok).disabling(.codex), [grok, gemini]),
+            (claudeOnly, [])
+        ] {
+            calls.removeAll()
+            try installer.synchronizeUsageCacheAgent(for: selection, mode: .claude)
+            let paths = expected.map { directory.appendingPathComponent("\($0).plist").path }
+            XCTAssertEqual(Set(calls.filter { $0.first == "bootstrap" }.compactMap(\.last)), Set(paths))
+            for label in [codex, gemini, grok] {
+                let path = directory.appendingPathComponent("\(label).plist").path
+                XCTAssertEqual(fileManager.fileExists(atPath: path), expected.contains(label), label)
+            }
+        }
+    }
+
     func testAntigravityLaunchAgentInstallsAndRemovesIndependentlyWithConservativeInterval() throws {
         let home = try makeTemporaryHome()
         defer { try? fileManager.removeItem(at: home) }

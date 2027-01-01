@@ -102,6 +102,18 @@ final class CodexUsageCacheRefreshPolicyTests: XCTestCase {
         XCTAssertFalse(GrokUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: dual))
     }
 
+    func testClaudeMainRefreshesEveryEnabledWriterAndOnlyThoseWriters() {
+        for raw in 1...UsageProviderMask.visible.rawValue where UsageProviderMask(rawValue: raw).contains(.claude) {
+            let selection = UsageProviderSelection.normalized(enabledRaw: raw, main: .claude, detailGraphVisible: false)
+            XCTAssertEqual(CodexUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: selection),
+                           selection.includesCodex)
+            XCTAssertEqual(GrokUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: selection),
+                           selection.includesGrok)
+            XCTAssertEqual(AntigravityUsageCacheRefreshPolicy.shouldRunLiveRefresh(for: .claude, selection: selection),
+                           selection.includesAntigravity)
+        }
+    }
+
     func testGrokRefreshCommandWritesCacheWithoutMirror() {
         let command = UsageCacheRefreshCommand.grokWriteCache(
             grokUsageURL: URL(fileURLWithPath: "/Applications/MacDog.app/Contents/MacOS/macdog-grok-usage")

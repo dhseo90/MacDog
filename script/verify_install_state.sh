@@ -13,7 +13,7 @@ CLI_DEST="$HOME/bin/codex-usage"
 CACHE_PLIST="$HOME/Library/LaunchAgents/com.dhseo.macdog.usage-cache.plist"
 MONITOR_PLIST="$HOME/Library/LaunchAgents/com.dhseo.macdog.monitor.plist"
 LOGIN_LAUNCH_KEY="loginLaunchEnabled"
-USAGE_PROVIDER_MODE_KEY="usageProviderMode"
+source "$ROOT_DIR/script/lib/usage_provider.sh"
 
 case "$MODE" in
   report|--report) ;;
@@ -149,16 +149,6 @@ login_launch_enabled() {
   local value
   value="$(/usr/bin/defaults read "$BUNDLE_ID" "$LOGIN_LAUNCH_KEY" 2>/dev/null || true)"
   [[ -z "$value" || "$value" == "1" || "$value" == "true" || "$value" == "TRUE" || "$value" == "YES" ]]
-}
-
-usage_provider_mode() {
-  local value
-  value="$(/usr/bin/defaults read "$BUNDLE_ID" "$USAGE_PROVIDER_MODE_KEY" 2>/dev/null || true)"
-  if [[ "$value" == "claude" ]]; then
-    printf 'claude'
-  else
-    printf 'codex'
-  fi
 }
 
 login_item_status_from_output() {
@@ -431,8 +421,8 @@ expect_installed() {
   else
     ! present "$widget_appex" || { echo "expected default install to omit widget extension: $widget_appex" >&2; return 1; }
   fi
-  if [[ "$(usage_provider_mode)" == "codex" ]]; then
-    present "$CACHE_PLIST" || { echo "expected Codex mode cache LaunchAgent plist: $CACHE_PLIST" >&2; return 1; }
+  if codex_cache_enabled "$(usage_provider_mode)" "$(usage_enabled_provider_mask)"; then
+    present "$CACHE_PLIST" || { echo "expected enabled Codex cache LaunchAgent plist: $CACHE_PLIST" >&2; return 1; }
     [[ "$(plist_value ':ProgramArguments:0' "$CACHE_PLIST")" == "$app_cli_binary" ]] || {
       echo "expected cache LaunchAgent to run bundled CLI: $app_cli_binary" >&2
       return 1
@@ -458,7 +448,7 @@ expect_installed() {
     fi
   else
     ! present "$CACHE_PLIST" || {
-      echo "expected Claude mode to remove Codex cache LaunchAgent plist: $CACHE_PLIST" >&2
+      echo "expected disabled Codex cache LaunchAgent plist to be absent: $CACHE_PLIST" >&2
       return 1
     }
   fi
@@ -565,6 +555,29 @@ SCRIPT
     chmod +x "$fixture_app/Contents/MacOS/$executable_name"
   done
   expect_required_bundle_executables "$fixture_app" || die "self-test rejected complete bundle executables"
+  (
+    SYSTEM_APP_DEST="$fixture_app"
+    USER_APP_DEST="$temp_dir/user/MacDog.app"
+    CLI_DEST="$temp_dir/codex-usage"
+    MONITOR_PLIST="$temp_dir/monitor.plist"
+    CACHE_PLIST="$temp_dir/cache.plist"
+    login_launch_enabled() { return 1; }
+    usage_provider_mode() { printf 'claude'; }
+    usage_enabled_provider_mask() { printf '%s' "$mask"; }
+    ln -s "$(app_cli_binary_for "$fixture_app")" "$CLI_DEST"
+    /usr/bin/plutil -create xml1 "$CACHE_PLIST"
+    /usr/bin/plutil -insert ProgramArguments -json '[]' "$CACHE_PLIST"
+    /usr/bin/plutil -insert ProgramArguments.0 -string "$(app_cli_binary_for "$fixture_app")" "$CACHE_PLIST"
+    /usr/bin/plutil -insert StartInterval -integer 60 "$CACHE_PLIST"
+    mask=13
+    expect_installed || die "Claude main rejected enabled Codex writer"
+    mask=4
+    if expect_installed >/dev/null 2>&1; then die "Claude alone accepted Codex writer"; fi
+    rm -f "$CACHE_PLIST"
+    expect_installed || die "Claude alone required Codex writer"
+    mask=13
+    if expect_installed >/dev/null 2>&1; then die "Claude main accepted missing enabled Codex writer"; fi
+  )
   rm -f "$fixture_app/Contents/MacOS/macdog-claude-statusline"
   if expect_required_bundle_executables "$fixture_app" >/dev/null 2>&1; then
     die "self-test accepted bundle without Claude status line bridge"

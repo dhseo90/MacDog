@@ -18,10 +18,47 @@ enum ClaudeUsageHistoryGraphMode: String, CaseIterable, Identifiable {
     }
 }
 
+struct ClaudeStatusLineConnectionActions: View {
+    private let connectionGuide = ClaudeStatusLineConnectionGuide.bundled
+    @State private var feedback: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let settings = connectionGuide.settingsJSON {
+                HStack(spacing: 6) {
+                    Button("연결 명령 복사") {
+                        copy(connectionGuide.standaloneCommand, success: "명령을 복사했습니다.")
+                    }
+                    Button("설정 JSON 복사") {
+                        copy(settings, success: "설정 JSON을 복사했습니다.")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                if let feedback {
+                    Text(feedback).foregroundStyle(.secondary)
+                }
+                Text("터미널에서 연결 명령을 실행하세요. 새 Claude Code 세션에서만 상태 줄이 바뀝니다.")
+                Text("계속 사용하려면 기존 설정을 확인하고 settings.json에 statusLine 항목만 병합하세요.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Claude Code 연결 설정을 만들 수 없습니다.")
+            }
+        }
+        .font(.caption)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func copy(_ text: String, success: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        feedback = pasteboard.setString(text, forType: .string) ? success : "복사하지 못했습니다."
+    }
+}
+
 struct ClaudeUsagePreviewPanel: View {
     let preview: ClaudeUsagePreviewState
     let now: Date
-    private let connectionGuide = ClaudeStatusLineConnectionGuide.bundled
 
     @State private var selectedKind = ClaudeUsageWindowKind.sevenDay
     @State private var selectedMode = ClaudeUsageHistoryGraphMode.current
@@ -188,25 +225,15 @@ struct ClaudeUsagePreviewPanel: View {
 
     private var waitingContent: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Label(
-                preview.loadIssue == nil ? "Claude 연결 필요" : "Claude cache 확인 필요",
-                systemImage: preview.loadIssue == nil ? "link.badge.plus" : "exclamationmark.triangle"
-            )
-                .font(.callout.weight(.medium))
-            Text(preview.loadIssue ?? "status line 연결 후 첫 응답부터 5시간/7일 사용량이 표시됩니다.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if preview.loadIssue == nil {
-                Button("연결 명령 복사") {
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    pasteboard.setString(connectionGuide.standaloneCommand, forType: .string)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Claude settings를 읽거나 수정하지 않고 수동 연결 명령만 복사합니다.")
+            if preview.showsStatusLineBridge {
+                Label("Claude 연결 필요", systemImage: "link.badge.plus")
+                    .font(.callout.weight(.medium))
+                ClaudeStatusLineConnectionActions()
+            } else {
+                Text(preview.waitingDetail(now: now))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 20)

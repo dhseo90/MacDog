@@ -222,7 +222,7 @@ struct ClaudeUsageGaugeQuery: UsageGaugeQuerying {
             return "cache 확인 필요"
         }
         if preview.usage == nil {
-            return "연결 대기"
+            return preview.statusTitle(now: now)
         }
         if preview.status(now: now) == .stale {
             return "오래된 event"
