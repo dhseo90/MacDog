@@ -93,13 +93,17 @@ verify_contract() {
 
   require_match '`1\.9\.0` 제품의 설정 visible mode는 `Codex`와 `Grok`' \
     "$README" "README published 1.9.0 visible modes"
-  require_match '현재 GitHub Release는 \[v1\.9\.6\]' "$README" \
-    "README published v1.9.6"
-  require_match 'MacDog-1\.9\.6\.dmg' "$README" "README current installer"
+  local version="1.9.7"
+  local releases="https://github.com/dhseo90/MacDog/releases"
+  local installer="MacDog-$version.dmg"
+  /usr/bin/grep -Fq "현재 GitHub Release는 [v$version]($releases/tag/v$version)" "$README" \
+    || die "missing README published v$version link"
+  /usr/bin/grep -Fq "[$installer]($releases/download/v$version/$installer)" "$README" \
+    || die "missing README current installer link"
+  /usr/bin/grep -Fq "]($releases/download/v$version/$installer.sha256)" "$README" \
+    || die "missing README current checksum link"
   require_match 'MacDog-1\.9\.3\.dmg' "$README" "README previous v1.9.3 installer"
-  reject_match '현재 GitHub Release는 \[v1\.9\.4\]' "$README" \
-    "stale current-release claim"
-  reject_match '현재 GitHub Release는 \[v1\.9\.3\]' "$README" \
+  reject_match '현재 GitHub Release는 \[v1\.9\.[0-6]\]' "$README" \
     "stale current-release claim"
   require_match '3756b1abc4306add7ab77aa106b3952e6043f1ab' "$README" \
     "README v1.9.2 code merge head"
@@ -107,10 +111,6 @@ verify_contract() {
   require_match 'releases/tag/v1\.9\.1' "$README" "README previous v1.9.1 link"
   require_match 'b7072003830798bb1603768c4efb0b41409100f6' "$README" \
     "README previous v1.9.0 release head"
-  reject_match '현재 GitHub Release는 \[v1\.9\.2\]' "$README" \
-    "stale current-release claim"
-  reject_match '현재 GitHub Release는 \[v1\.9\.0\]' "$README" \
-    "stale unpublished current-release claim"
 
   require_match 'Codex/Grok 복수 활성화와 메인 provider UI' "$ROADMAP" \
     "ROADMAP v1.9.1 section"
