@@ -58,7 +58,7 @@ struct SleepPreventionTriggerStatus: Equatable {
 
     static func capture(
         preferences: RunnerPreferences,
-        systemMetrics: SystemMetricsSnapshot = .capture(),
+        systemMetrics: SystemMetricsSnapshot,
         configuredAppRunningProvider: (String) -> Bool = Self.isConfiguredAppRunning,
         externalVolumeCountProvider: () -> Int = Self.externalVolumeCount
     ) -> SleepPreventionTriggerStatus {

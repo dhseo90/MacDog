@@ -1,6 +1,6 @@
 import AppKit
 
-struct MenuBarIconRenderer {
+final class MenuBarIconRenderer {
     static let imageSize = NSSize(width: 32, height: 21)
 
     static let frameCount = MacDogCharacterProfile.codexPup.desktopPet
@@ -10,6 +10,14 @@ struct MenuBarIconRenderer {
     private let profile: MacDogCharacterProfile
     private let sourceAsset: DesktopPetPoseAsset
     private let sourceLayout: SourceLayout?
+
+    // Only the limit badge changes the pixels for a given runner frame.
+    private struct FrameKey: Hashable {
+        let index: Int
+        let showsLimit: Bool
+    }
+
+    private var frames: [FrameKey: NSImage] = [:]
 
     init(profile: MacDogCharacterProfile = .codexPup) {
         self.profile = profile
@@ -24,13 +32,17 @@ struct MenuBarIconRenderer {
     ) -> NSImage {
         let renderedFrame = reducedMotion ? 0 : frame
         let frameIndex = renderedFrame % sourceAsset.frameCount
+        let key = FrameKey(index: frameIndex, showsLimit: phase == .limit)
+        if let cached = frames[key] { return cached }
         let resourceName = "\(sourceAsset.resourcePrefix)-\(frameIndex)"
 
         guard let base = desktopPetImage(resourceName: resourceName) else {
             preconditionFailure("Missing menu bar image asset: \(resourceName).png")
         }
 
-        return menuBarImage(from: base, phase: phase)
+        let image = menuBarImage(from: base, phase: phase)
+        frames[key] = image
+        return image
     }
 
     private func desktopPetImage(resourceName: String) -> NSImage? {

@@ -2,64 +2,49 @@ import AppKit
 
 @MainActor
 final class MenuBarGlanceView: NSView {
-    private let imageView = NSImageView()
-    private let percentField = NSTextField(labelWithString: "")
+    private static let height = max(MenuBarIconRenderer.imageSize.height, 22)
+    private var image: NSImage?
+    private var label: NSAttributedString?
+    private var placement = MenuBarWeeklyRemainingLabel.placement(
+        percentText: nil, imageSize: .zero, height: MenuBarGlanceView.height
+    )
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        imageView.imageScaling = .scaleNone
-        imageView.imageAlignment = .alignCenter
-        imageView.wantsLayer = true
-        imageView.layer?.backgroundColor = NSColor.clear.cgColor
-        percentField.isBezeled = false
-        percentField.isBordered = false
-        percentField.drawsBackground = false
-        percentField.isEditable = false
-        percentField.isSelectable = false
-        percentField.refusesFirstResponder = true
-        percentField.alignment = .left
-        percentField.cell?.lineBreakMode = .byClipping
-        addSubview(imageView)
-        addSubview(percentField)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(percentText: String?, image: NSImage?) {
-        imageView.image = image
-        if let percentText {
-            percentField.attributedStringValue = MenuBarWeeklyRemainingLabel.attributedPercent(percentText)
-            percentField.isHidden = false
-        } else {
-            percentField.attributedStringValue = NSAttributedString()
-            percentField.isHidden = true
+    /// Returns true only when the status item may need resizing.
+    @discardableResult
+    func update(percentText: String?, image: NSImage?) -> Bool {
+        let textChanged = label?.string != percentText
+        guard textChanged || self.image !== image else { return false }
+        let geometryChanged = textChanged || self.image?.size != image?.size
+        self.image = image
+        if textChanged {
+            label = percentText.map(MenuBarWeeklyRemainingLabel.attributedPercent)
+            setAccessibilityLabel(percentText)
         }
-        invalidateIntrinsicContentSize()
-        needsLayout = true
+        if geometryChanged {
+            placement = MenuBarWeeklyRemainingLabel.placement(
+                percentText: percentText, imageSize: image?.size ?? .zero, height: Self.height
+            )
+            invalidateIntrinsicContentSize()
+        }
+        needsDisplay = true
+        return geometryChanged
     }
 
     override var intrinsicContentSize: NSSize {
-        let height = max(MenuBarIconRenderer.imageSize.height, 22)
-        let placement = MenuBarWeeklyRemainingLabel.placement(
-            percentText: percentField.isHidden ? nil : percentField.stringValue,
-            imageSize: imageView.image?.size ?? .zero,
-            height: height
-        )
-        return NSSize(width: placement.width, height: height)
+        NSSize(width: placement.width, height: Self.height)
     }
 
-    override func layout() {
-        super.layout()
-        let placement = MenuBarWeeklyRemainingLabel.placement(
-            percentText: percentField.isHidden ? nil : percentField.stringValue,
-            imageSize: imageView.image?.size ?? .zero,
-            height: bounds.height
-        )
-        percentField.frame = placement.percent ?? .zero
-        imageView.frame = placement.image
+    // AppKit snapshots a status item repeatedly if laying out child controls
+    // invalidates its contents. Keep drawing side-effect free and use one view.
+    override func draw(_ dirtyRect: NSRect) {
+        let offset = ((bounds.height - Self.height) / 2).rounded()
+        if let label, let rect = placement.percent {
+            label.draw(at: NSPoint(
+                x: rect.minX + MenuBarWeeklyRemainingLabel.percentFieldHorizontalPadding / 2,
+                y: rect.minY + offset + MenuBarWeeklyRemainingLabel.percentFieldVerticalPadding / 2
+            ))
+        }
+        image?.draw(in: placement.image.offsetBy(dx: 0, dy: offset))
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
