@@ -82,13 +82,13 @@ struct SystemMetricsSnapshot: Equatable {
         self.externalSmartStorage = externalSmartStorage
     }
 
-    static func capture() -> SystemMetricsSnapshot {
+    static func capture(cpu: CPUUsageBreakdown?) -> SystemMetricsSnapshot {
         let network = networkUsage()
         let memory = memoryDetails()
         let disk = diskDetails()
         return SystemMetricsSnapshot(
             capturedAt: Date(),
-            cpuLoadPercent: cpuLoadPercent(),
+            cpuLoadPercent: cpu?.usedPercent,
             memoryUsedPercent: memory?.usedPercent,
             memoryDetails: memory,
             diskUsedPercent: disk?.usedPercent,
@@ -100,7 +100,7 @@ struct SystemMetricsSnapshot: Equatable {
             activeInterfaceCount: network?.activeInterfaceCount ?? 0,
             primaryNetworkInterfaceName: network?.primaryInterfaceName,
             localIPAddress: network?.localIPAddress,
-            cpuBreakdown: cpuBreakdown(),
+            cpuBreakdown: cpu,
             battery: BatteryStatusSnapshot.capture(),
             chargeLimitSupport: ChargeLimitSupportSnapshot.capture(),
             internalSmart: ExternalSmartStorageSnapshot.captureInternal(),
@@ -123,7 +123,7 @@ struct SystemMetricsSnapshot: Equatable {
 
     var memoryDetailSummary: String {
         guard let memoryDetails else { return "확인 불가" }
-        return "앱 \(Self.bytes(memoryDetails.appMemoryBytes)) · 와이어드 \(Self.bytes(memoryDetails.wiredMemoryBytes)) · 압축 \(Self.bytes(memoryDetails.compressedMemoryBytes))"
+        return "활성 \(Self.bytes(memoryDetails.activeMemoryBytes)) · 와이어드 \(Self.bytes(memoryDetails.wiredMemoryBytes)) · 압축 \(Self.bytes(memoryDetails.compressedMemoryBytes))"
     }
 
     var diskSummary: String {
@@ -155,36 +155,6 @@ struct SystemMetricsSnapshot: Equatable {
         return localIPAddress
     }
 
-    private static func cpuLoadPercent() -> Double? {
-        var averages = [Double](repeating: 0, count: 3)
-        guard getloadavg(&averages, Int32(averages.count)) > 0 else { return nil }
-        let cores = max(ProcessInfo.processInfo.activeProcessorCount, 1)
-        return clamp((averages[0] / Double(cores)) * 100)
-    }
-
-    private static func cpuBreakdown() -> CPUUsageBreakdown? {
-        var loadInfo = host_cpu_load_info()
-        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info_data_t>.stride / MemoryLayout<integer_t>.stride)
-        let result = withUnsafeMutablePointer(to: &loadInfo) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
-                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, rebound, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return nil }
-
-        let user = Double(loadInfo.cpu_ticks.0 + loadInfo.cpu_ticks.3)
-        let system = Double(loadInfo.cpu_ticks.1)
-        let idle = Double(loadInfo.cpu_ticks.2)
-        let total = user + system + idle
-        guard total > 0 else { return nil }
-
-        return CPUUsageBreakdown(
-            userPercent: clamp((user / total) * 100),
-            systemPercent: clamp((system / total) * 100),
-            idlePercent: clamp((idle / total) * 100)
-        )
-    }
-
     private static func memoryDetails() -> MemoryDetailsSnapshot? {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
@@ -206,7 +176,7 @@ struct SystemMetricsSnapshot: Equatable {
         let pageBytes = UInt64(pageSize)
         return MemoryDetailsSnapshot(
             usedPercent: clamp(((totalBytes - availableBytes) / totalBytes) * 100),
-            appMemoryBytes: UInt64(stats.active_count) * pageBytes,
+            activeMemoryBytes: UInt64(stats.active_count) * pageBytes,
             wiredMemoryBytes: UInt64(stats.wire_count) * pageBytes,
             compressedMemoryBytes: UInt64(stats.compressor_page_count) * pageBytes
         )
@@ -243,8 +213,6 @@ struct SystemMetricsSnapshot: Equatable {
         guard getifaddrs(&interfaces) == 0, let interfaces else { return nil }
         defer { freeifaddrs(interfaces) }
 
-        var receivedBytes: UInt64 = 0
-        var sentBytes: UInt64 = 0
         var activeNames = Set<String>()
         var localAddresses: [String: String] = [:]
         var pointer: UnsafeMutablePointer<ifaddrs>? = interfaces
@@ -261,11 +229,8 @@ struct SystemMetricsSnapshot: Equatable {
             let name = String(cString: current.pointee.ifa_name)
             let family = Int32(address.pointee.sa_family)
 
-            if family == AF_LINK, let data = current.pointee.ifa_data {
+            if family == AF_LINK {
                 activeNames.insert(name)
-                let interfaceData = data.assumingMemoryBound(to: if_data.self).pointee
-                receivedBytes += UInt64(interfaceData.ifi_ibytes)
-                sentBytes += UInt64(interfaceData.ifi_obytes)
             } else if family == AF_INET || family == AF_INET6 {
                 if localAddresses[name] == nil, let ipAddress = ipAddress(from: address) {
                     localAddresses[name] = ipAddress
@@ -273,15 +238,15 @@ struct SystemMetricsSnapshot: Equatable {
             }
         }
 
+        guard let counters = NetworkCounters.read(interfaces: activeNames) else { return nil }
         let rate = networkRateSampler.update(
-            receivedBytes: receivedBytes,
-            sentBytes: sentBytes,
-            capturedAt: Date().timeIntervalSince1970
+            counters,
+            capturedAt: ProcessInfo.processInfo.systemUptime
         )
         let primaryName = preferredInterfaceName(from: localAddresses, activeNames: activeNames)
         return (
-            receivedBytes,
-            sentBytes,
+            counters.receivedBytes,
+            counters.sentBytes,
             rate?.receivedBytesPerSecond,
             rate?.sentBytesPerSecond,
             activeNames.count,
@@ -314,7 +279,7 @@ struct SystemMetricsSnapshot: Equatable {
     }
 
     private static func clamp(_ value: Double) -> Double {
-        min(max(value, 0), 999)
+        min(max(value, 0), 100)
     }
 
     private static func percent(_ value: Double) -> String {
@@ -345,15 +310,61 @@ struct SystemMetricsSnapshot: Equatable {
     private static let networkRateSampler = NetworkRateSampler()
 }
 
+struct CPUTicks {
+    let user: UInt32
+    let system: UInt32
+    let idle: UInt32
+    let nice: UInt32
+
+    static func read() -> CPUTicks? {
+        var loadInfo = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info_data_t>.stride / MemoryLayout<integer_t>.stride)
+        let result = withUnsafeMutablePointer(to: &loadInfo) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, rebound, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+
+        let ticks = loadInfo.cpu_ticks
+        return CPUTicks(user: ticks.0, system: ticks.1, idle: ticks.2, nice: ticks.3)
+    }
+}
+
+struct CPUUsageSampler {
+    private var previous: CPUTicks?
+
+    mutating func update(_ ticks: CPUTicks?) -> CPUUsageBreakdown? {
+        defer { previous = ticks }
+        guard let ticks, let previous else { return nil }
+
+        // HOST_CPU_LOAD_INFO counters are cumulative UInt32 values across all cores.
+        // Subtract each counter before combining them so independent wraps are safe.
+        let user = Double(ticks.user &- previous.user) + Double(ticks.nice &- previous.nice)
+        let system = Double(ticks.system &- previous.system)
+        let idle = Double(ticks.idle &- previous.idle)
+        let total = user + system + idle
+        guard total > 0 else { return nil }
+
+        return CPUUsageBreakdown(
+            userPercent: user / total * 100,
+            systemPercent: system / total * 100,
+            idlePercent: idle / total * 100
+        )
+    }
+}
+
 struct CPUUsageBreakdown: Equatable {
     let userPercent: Double
     let systemPercent: Double
     let idlePercent: Double
+
+    var usedPercent: Double { 100 - idlePercent }
 }
 
 struct MemoryDetailsSnapshot: Equatable {
     let usedPercent: Double
-    let appMemoryBytes: UInt64
+    let activeMemoryBytes: UInt64
     let wiredMemoryBytes: UInt64
     let compressedMemoryBytes: UInt64
 }
@@ -412,46 +423,58 @@ struct SystemMetricsHistorySample: Equatable {
     }
 }
 
-private final class NetworkRateSampler: @unchecked Sendable {
-    private struct Sample {
-        let receivedBytes: UInt64
-        let sentBytes: UInt64
-        let capturedAt: TimeInterval
+// getifaddrs provides the interface list and addresses, but its byte counters
+// wrap at 4 GiB. Read the 64-bit statistics for those same links from the MIB.
+struct NetworkCounters {
+    struct Link {
+        let received: UInt64
+        let sent: UInt64
     }
 
+    let links: [UInt32: Link]
+
+    var receivedBytes: UInt64 { links.values.reduce(0) { $0 + $1.received } }
+    var sentBytes: UInt64 { links.values.reduce(0) { $0 + $1.sent } }
+
+    static func read(interfaces: Set<String>) -> NetworkCounters? {
+        var links: [UInt32: Link] = [:]
+        for name in interfaces {
+            let index = if_nametoindex(name)
+            guard index != 0 else { return nil }
+            var mib: [Int32] = [CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, Int32(bitPattern: index), IFDATA_GENERAL]
+            let count = UInt32(mib.count)
+            var info = ifmibdata()
+            var size = MemoryLayout<ifmibdata>.size
+            guard sysctl(&mib, count, &info, &size, nil, 0) == 0,
+                  size == MemoryLayout<ifmibdata>.size else { return nil }
+            links[index] = Link(received: info.ifmd_data.ifi_ibytes, sent: info.ifmd_data.ifi_obytes)
+        }
+        return NetworkCounters(links: links)
+    }
+}
+
+final class NetworkRateSampler: @unchecked Sendable {
     private let lock = NSLock()
-    private var previousSample: Sample?
+    private var previousSample: (counters: NetworkCounters, capturedAt: TimeInterval)?
 
     func update(
-        receivedBytes: UInt64,
-        sentBytes: UInt64,
-        capturedAt: TimeInterval
+        _ counters: NetworkCounters, capturedAt: TimeInterval
     ) -> (receivedBytesPerSecond: Double, sentBytesPerSecond: Double)? {
         lock.lock()
         defer { lock.unlock() }
-
-        defer {
-            previousSample = Sample(
-                receivedBytes: receivedBytes,
-                sentBytes: sentBytes,
-                capturedAt: capturedAt
-            )
-        }
+        defer { previousSample = (counters, capturedAt) }
 
         guard let previousSample else { return nil }
         let elapsed = capturedAt - previousSample.capturedAt
-        guard elapsed > 0.5 else { return nil }
-
-        let receivedDelta = receivedBytes >= previousSample.receivedBytes
-            ? receivedBytes - previousSample.receivedBytes
-            : 0
-        let sentDelta = sentBytes >= previousSample.sentBytes
-            ? sentBytes - previousSample.sentBytes
-            : 0
-
+        let previous = previousSample.counters
+        guard elapsed > 0.5, counters.links.keys == previous.links.keys else { return nil }
+        for (index, link) in counters.links {
+            guard let old = previous.links[index], link.received >= old.received, link.sent >= old.sent
+            else { return nil }
+        }
         return (
-            Double(receivedDelta) / elapsed,
-            Double(sentDelta) / elapsed
+            Double(counters.receivedBytes - previous.receivedBytes) / elapsed,
+            Double(counters.sentBytes - previous.sentBytes) / elapsed
         )
     }
 }

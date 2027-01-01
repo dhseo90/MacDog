@@ -1486,6 +1486,63 @@ final class UsageMonitorStateTests: XCTestCase {
         XCTAssertEqual(updated.fiveHourUsageHistory, history)
     }
 
+    func testCPUUsesIntervalTicksIncludingNiceRatherThanBootTotals() throws {
+        var sampler = CPUUsageSampler()
+        let start = CPUTicks(user: 100, system: 50, idle: 850, nice: 0)
+        XCTAssertNil(sampler.update(start))
+        XCTAssertNil(sampler.update(start))
+        let next = CPUTicks(user: 125, system: 60, idle: 910, nice: 5)
+        let usage = try XCTUnwrap(sampler.update(next))
+        XCTAssertEqual(usage.userPercent, 30, accuracy: 0.001)
+        XCTAssertEqual(usage.systemPercent, 10, accuracy: 0.001)
+        XCTAssertEqual(usage.idlePercent, 60, accuracy: 0.001)
+        XCTAssertEqual(usage.usedPercent, 40, accuracy: 0.001)
+        XCTAssertEqual(sampler.update(.init(user: 125, system: 60, idle: 920, nice: 5))?.usedPercent, 0)
+        XCTAssertEqual(sampler.update(.init(user: 125, system: 70, idle: 920, nice: 5))?.usedPercent, 100)
+    }
+
+    func testCPUCounterWrapAndUnavailableBaseline() throws {
+        var sampler = CPUUsageSampler()
+        let nearWrap = CPUTicks(user: .max - 1, system: 100, idle: 100, nice: .max)
+        XCTAssertNil(sampler.update(nearWrap))
+        let usage = try XCTUnwrap(sampler.update(.init(user: 1, system: 101, idle: 105, nice: 0)))
+        XCTAssertEqual(usage.usedPercent, 50, accuracy: 0.001)
+        XCTAssertEqual(usage.userPercent, 40, accuracy: 0.001)
+        XCTAssertNil(sampler.update(nil))
+        XCTAssertNil(sampler.update(.init(user: 2, system: 101, idle: 106, nice: 0)))
+    }
+
+    func testMemoryLabelsActivePagesWithoutClaimingAppMemory() {
+        let summary = MacDogDemoData.state().systemMetrics.memoryDetailSummary
+        XCTAssertTrue(summary.hasPrefix("활성 "))
+        XCTAssertTrue(summary.contains("와이어드 "))
+        XCTAssertTrue(summary.contains("압축 "))
+    }
+
+    func testNetworkTotalsAndRatesAcrossFourGiB() throws {
+        let boundary = UInt64(UInt32.max) + 1
+        let first = NetworkCounters(links: [1: .init(received: boundary - 50, sent: boundary * 10)])
+        let next = NetworkCounters(links: [1: .init(received: boundary + 50, sent: boundary * 10 + 30)])
+        let sampler = NetworkRateSampler()
+        XCTAssertNil(sampler.update(first, capturedAt: 1))
+        let rate = try XCTUnwrap(sampler.update(next, capturedAt: 3))
+        XCTAssertEqual(next.receivedBytes, boundary + 50)
+        XCTAssertEqual(next.sentBytes, boundary * 10 + 30)
+        XCTAssertEqual(rate.receivedBytesPerSecond, 50)
+        XCTAssertEqual(rate.sentBytesPerSecond, 15)
+    }
+
+    func testNetworkChangesAndCounterResetRequireNewBaseline() {
+        let sampler = NetworkRateSampler()
+        let link = NetworkCounters.Link(received: 100, sent: 20)
+        let added = NetworkCounters.Link(received: 900, sent: 300)
+        XCTAssertNil(sampler.update(.init(links: [1: link]), capturedAt: 1))
+        XCTAssertNil(sampler.update(.init(links: [1: link, 2: added]), capturedAt: 2))
+        XCTAssertNil(sampler.update(.init(links: [1: added, 2: link]), capturedAt: 3))
+        XCTAssertNil(sampler.update(.init(links: [1: added]), capturedAt: 4))
+        XCTAssertEqual(sampler.update(.init(links: [1: added]), capturedAt: 5)?.receivedBytesPerSecond, 0)
+    }
+
     func testEmptyStateDoesNotCaptureSystemMetrics() {
         let empty = UsageMonitorState.empty
 

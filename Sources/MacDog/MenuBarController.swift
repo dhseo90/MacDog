@@ -42,6 +42,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var frameIndex = 0
     private var state = UsageMonitorState.empty
     private var systemMetricsHistory = SystemMetricsHistory.empty
+    private var cpuSampler = CPUUsageSampler()
 
     func start() {
         configureStatusItem()
@@ -58,6 +59,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         statusItem.isVisible = true
 
         guard let button = statusItem.button else { return }
+        button.image = nil
+        button.title = ""
         button.imagePosition = .imageOnly
         button.imageScaling = .scaleProportionallyDown
         button.imageHugsTitle = true
@@ -184,16 +187,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             showsPercentSign: preferences.usageMenuBarWeeklyRemainingPercentSignVisible,
             now: state.runnerEvaluationDate
         )
-        button.image = nil
-        button.attributedTitle = NSAttributedString()
-        button.title = ""
-        menuBarGlanceView.update(percentText: label.text, image: image)
+        guard menuBarGlanceView.update(percentText: label.text, image: image) else { return }
         let length = menuBarGlanceView.intrinsicContentSize.width
-        statusItem.length = length
-        menuBarGlanceView.frame = NSRect(
-            origin: .zero,
-            size: NSSize(width: length, height: max(button.bounds.height, 22))
-        )
+        if statusItem.length != length {
+            statusItem.length = length
+        }
+        let frame = NSRect(x: 0, y: 0, width: length, height: max(button.bounds.height, 22))
+        if menuBarGlanceView.frame != frame {
+            menuBarGlanceView.frame = frame
+        }
     }
 
     private func refreshUsage(allowLiveRefresh: Bool) {
@@ -580,7 +582,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func captureSystemMetrics() -> SystemMetricsSnapshot {
-        let snapshot = SystemMetricsSnapshot.capture()
+        let snapshot = SystemMetricsSnapshot.capture(cpu: cpuSampler.update(CPUTicks.read()))
         systemMetricsHistory = systemMetricsHistory.appending(snapshot)
         return snapshot
     }

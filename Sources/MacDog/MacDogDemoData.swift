@@ -331,7 +331,7 @@ enum MacDogDemoData {
             memoryUsedPercent: 49.1,
             memoryDetails: MemoryDetailsSnapshot(
                 usedPercent: 49.1,
-                appMemoryBytes: 6_100_000_000,
+                activeMemoryBytes: 6_100_000_000,
                 wiredMemoryBytes: 3_600_000_000,
                 compressedMemoryBytes: 3_000_000_000
             ),

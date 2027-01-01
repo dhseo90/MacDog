@@ -321,6 +321,55 @@ final class MenuBarWeeklyRemainingLabelTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testRunnerFrameChangeDoesNotRequestAnotherLabelLayout() {
+        let view = MenuBarGlanceView()
+        view.update(percentText: "59%", image: NSImage(size: MenuBarIconRenderer.imageSize))
+        view.frame.size = view.intrinsicContentSize
+        view.layoutSubtreeIfNeeded()
+        view.needsLayout = false
+        view.update(percentText: "59%", image: NSImage(size: MenuBarIconRenderer.imageSize))
+        XCTAssertFalse(view.needsLayout)
+        let size = view.intrinsicContentSize
+        view.update(percentText: nil, image: NSImage(size: MenuBarIconRenderer.imageSize))
+        XCTAssertLessThan(view.intrinsicContentSize.width, size.width)
+    }
+
+    @MainActor
+    func testRunnerDrawsLabelAndFrameWithoutRelayoutOfChildControls() throws {
+        let view = MenuBarGlanceView()
+        let image = MenuBarIconRenderer().image(frame: 0, phase: .active)
+        view.update(percentText: "59%", image: image)
+        view.frame.size = view.intrinsicContentSize
+        XCTAssertNil(view.hitTest(.zero))
+        XCTAssertTrue(view.subviews.isEmpty, "Status item snapshots must not lay out nested controls")
+        let canvas = NSImage(size: view.bounds.size)
+        canvas.lockFocus()
+        view.draw(view.bounds)
+        canvas.unlockFocus()
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(canvas.tiffRepresentation)))
+        let split = Int((view.bounds.width - image.size.width - 1) * CGFloat(bitmap.pixelsWide) / view.bounds.width)
+        func hasPixels(_ columns: Range<Int>) -> Bool {
+            columns.contains { x in
+                (0..<bitmap.pixelsHigh).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.2 }
+            }
+        }
+        XCTAssertTrue(hasPixels(0..<split))
+        XCTAssertTrue(hasPixels(split..<bitmap.pixelsWide))
+    }
+
+    @MainActor
+    func testRunnerReusesFramesWithoutMixingBadgesOrReducedMotion() {
+        let renderer = MenuBarIconRenderer()
+        let first = renderer.image(frame: 0, phase: .calm)
+        let limit = renderer.image(frame: 0, phase: .limit)
+        XCTAssertTrue(first === renderer.image(frame: MenuBarIconRenderer.frameCount, phase: .fast))
+        XCTAssertTrue(first === renderer.image(frame: 3, phase: .sprint, reducedMotion: true))
+        XCTAssertTrue(limit === renderer.image(frame: 0, phase: .limit))
+        XCTAssertFalse(first === limit)
+        XCTAssertFalse(first === renderer.image(frame: 1, phase: .calm))
+    }
+
     private static let now = Date(timeIntervalSince1970: 1_900_000_000)
 
     private static func codexState(weeklyUsedPercent: Double) -> UsageMonitorState {
